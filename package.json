@@ -11,6 +11,7 @@
     "build": "next build",
     "start": "next start",
     "check": "node --env-file=.env.local test/check-voice.mjs",
+    "check:db": "node --env-file=.env.local test/check-db.mjs",
     "test": "node --test test/flow.test.js",
     "test:browser": "next build && node test/browser.mjs"
   },
