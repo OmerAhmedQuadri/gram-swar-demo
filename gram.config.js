@@ -18,6 +18,9 @@ export const config = {
   },
   priorities: { high: 'High', medium: 'Medium', low: 'Low' },
 
+  // Web calls have no phone number, so the dashboard shows this one. No real Indian number starts with 0.
+  demoCaller: '+91 00000 00001',
+
   // Made-up officials for the demo.
   officials: ['Electrician', 'Water supply operator', 'Sanitation inspector', 'Works assistant'],
 

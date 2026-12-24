@@ -51,7 +51,7 @@ const cleanTranscript = (t) =>
 const MAX_RECORDING = 8_000_000; // about 8 minutes, well under nginx's 10 MB limit
 
 const routes = {
-  'GET tickets': async () => ({ tickets: await db.listTickets() }),
+  'GET tickets': async () => ({ tickets: await db.listTickets(), toCallBack: await db.countToCallBack() }),
   'GET tickets/:id': ([, n]) => db.getTicket(id(n)),
   'POST tickets/:id/assign': ([, n], b) => db.assignTicket(id(n), b.assignee),
   'POST tickets/:id/resolve': ([, n], b) => db.resolveTicket(id(n), b.photo, String(b.note ?? '').slice(0, 300)),
@@ -71,10 +71,12 @@ const routes = {
       ticket = await db.takeCallback(id(String(b.ticket)));
       if (!ticket) throw new UserError('This call has already been answered.');
     }
-    const call = await db.createCall({ kind, channel: 'web', ticketId: ticket?.id });
+    const call = await db.createCall({ kind, channel: 'web', ticketId: ticket?.id, callerNumber: config.demoCaller });
     return { call: call.id, ...key, config: liveConfig({ kind, language, ticket, voice: liveVoice() }) };
   },
-  'GET calls': async () => ({ calls: await db.listCalls() }),
+  'GET calls/:id': async ([, state]) => ({ calls: await db.listCalls(state) }), // all, to_call_back or spam
+  'POST calls/:id/spam': ([, c], b) => db.markSpam(uuid(c), b.spam === true, 'Panchayat Secretary'),
+  'POST calls/:id/called-back': ([, c], b) => db.markCalledBack(uuid(c), String(b.note ?? '').trim().slice(0, 300)),
   'POST calls/:id/recording': async ([, c], _, request) => {
     const type = (request.headers.get('content-type') ?? '').split(';')[0];
     if (!['audio/webm', 'audio/mp4', 'audio/ogg'].includes(type)) throw new UserError('That is not a call recording.');
@@ -94,7 +96,7 @@ const routes = {
     let call = b.call ? await db.getCall({ id: uuid(b.call) }) : null;
     if (!b.call && b.phone_call_id) {
       const externalId = String(b.phone_call_id).slice(0, 200);
-      call = (await db.getCall({ externalId })) ?? (await db.createCall({ kind: 'complaint', channel: 'phone', externalId }));
+      call = (await db.getCall({ externalId })) ?? (await db.createCall({ kind: 'complaint', channel: 'phone', externalId, callerNumber: String(b.caller_number ?? '').slice(0, 20) }));
     }
     if (!call) throw new UserError('That call does not exist.');
     return runTool(call, String(b.tool), b.args);

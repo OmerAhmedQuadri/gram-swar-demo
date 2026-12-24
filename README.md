@@ -52,11 +52,11 @@ To update later: `git pull && pnpm install && pnpm build && pm2 restart gram-swa
 The web call is one way in. A phone provider can use the same bot:
 
 - `GET /api/bot/setup` gives the instructions and tools.
-- `POST /api/bot` runs a tool: `{ "phone_call_id": "...", "tool": "review_complaint", "args": { } }`
+- `POST /api/bot` runs a tool: `{ "phone_call_id": "...", "caller_number": "...", "tool": "review_complaint", "args": { } }`
 - Send `BOT_SECRET` in the `x-bot-secret` header.
 
 This part covers taking complaints. The call back to a real phone still has to be built for the chosen provider.
 
 ## Tests
 
-`pnpm test` checks the ticket rules. `pnpm test:browser` runs the full demo in Chrome with a stand-in for Google's voice service (Linux or WSL only).
+`pnpm check` talks to the real bot, and `pnpm check spam` checks that it recognises an advertisement. `pnpm test` checks the ticket rules. `pnpm test:browser` runs the full demo in Chrome with a stand-in for Google's voice service (Linux or WSL only).

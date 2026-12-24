@@ -74,6 +74,10 @@ select, input { padding: .5rem .6rem .34rem; border: 1px solid #9fb1cd; border-r
 .history li { border-left: 2px solid var(--rule); padding: 0 0 .9rem .9rem; } .history li:last-child { padding-bottom: 0; }
 .history time { display: block; font-size: .85rem; color: var(--soft); } .history span { color: var(--soft); font-size: .9rem; }
 details { margin-top: 1.1rem; } summary { cursor: pointer; font-weight: 600; } .for { display: block; font-weight: 400; color: var(--soft); }
+.for.to_call_back { color: var(--amber); font-weight: 600; }
+.views { display: flex; gap: .4rem; margin: .6rem 0 .2rem; } .views button { padding: .45rem .8rem .25rem; border-radius: 4px; }
+.views button[aria-pressed='true'] { background: var(--ink); color: #fff; font-weight: 600; } .views + .hint { margin-top: .9rem; }
+details > .plain { margin-right: .6rem; }
 details > .plain, details > .hint, details > .recording { margin-top: .7rem; }
 
 /* conversation, on both pages */

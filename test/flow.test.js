@@ -90,6 +90,31 @@ test('a recording is kept once, listed, and cleared with the demo', async () => 
   await assert.rejects(db.getRecording(c.id), /No recording/);
 });
 
+test('calls without a complaint wait for a call back, and spam does not', async () => {
+  const find = async (c, state) => (await db.listCalls(state)).find((x) => x.id === c.id);
+  const waiting = await newCall();
+  assert.equal((await find(waiting)).state, 'on_call');
+  await act(waiting, 'review_complaint', { ...light, landmark: 'near the tank' });
+  await db.endCall(waiting.id, []);
+  assert.equal((await find(waiting, 'to_call_back')).draft.landmark, 'near the tank', 'what was said so far is kept');
+  const advert = await newCall();
+  await act(advert, 'end_call', { reason: 'spam', note: 'Loan advertisement' });
+  await db.endCall(advert.id, []);
+  assert.equal((await find(advert, 'spam')).spam_by, 'Voice bot');
+  assert.equal(await db.countToCallBack(), 1);
+  await db.markSpam(advert.id, false, 'Panchayat Secretary');
+  assert.ok(await find(advert, 'to_call_back')); assert.equal(await db.countToCallBack(), 2);
+  assert.throws(() => db.markCalledBack(advert.id, ''), /Write what/);
+  await db.markCalledBack(advert.id, 'Wants a water connection');
+  assert.equal((await find(advert)).state, 'called_back'); assert.equal(await db.countToCallBack(), 1);
+  const done = await newCall();
+  await act(done, 'review_complaint', light); await act(done, 'register_complaint');
+  assert.equal((await act(done, 'end_call', { reason: 'spam' })).status, 'ok');
+  assert.equal((await find(done)).state, 'complaint', 'a saved complaint is never spam');
+  await assert.rejects(db.markSpam(done.id, true, 'x'), /already has a complaint/);
+  await db.resetDemo();
+});
+
 test('instructions carry the fixed lines and only known tools', () => {
   const s = instructions({ kind: 'complaint' });
   for (const n of tools('complaint').map((x) => x.name)) assert.ok(s.includes(n), n);

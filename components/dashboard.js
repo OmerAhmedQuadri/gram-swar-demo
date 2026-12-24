@@ -46,9 +46,44 @@ function Recording({ call }) {
   return <><button className="plain" disabled={state === 'loading'} onClick={listen}>{state === 'loading' ? 'Loading' : 'Listen to the call'}</button>{state === 'failed' && <p className="error" role="alert">The recording did not load. Try again.</p>}</>;
 }
 
-function CallRecord({ call: c, title }) {
+const CALL_STATE = { to_call_back: 'No complaint saved. Needs a call back', spam: 'Spam', called_back: 'No complaint saved. Called back', on_call: 'On the call now' };
+
+// What the Secretary sees and can do when a call ended without a complaint.
+function FollowUp({ call: c, onChange }) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function act(path, body) {
+    setBusy(true); setError('');
+    try { await api(`calls/${c.id}/${path}`, body); await onChange(); } catch (e) { setError(e.message); }
+    setBusy(false);
+  }
+  const d = c.draft;
+  return (
+    <>
+      <dl className="facts">
+        <div><dt>Caller's number</dt><dd>{!c.caller_number ? 'Not saved' : c.channel === 'phone' ? <a href={`tel:${c.caller_number}`}>{c.caller_number}</a> : `${c.caller_number} (demo number)`}</dd></div>
+        {d && <><div><dt>Caller</dt><dd>{d.caller_name}</dd></div><div><dt>Problem</dt><dd>{d.description_en}</dd></div><div><dt>Place</dt><dd>{place(d)}</dd></div></>}
+        {c.state === 'spam' && <div><dt>Marked as spam by</dt><dd>{c.spam_by}{c.spam_note && `: ${c.spam_note}`}</dd></div>}
+        {c.state !== 'spam' && c.spam_by && <div><dt>Marked as not spam by</dt><dd>{c.spam_by}</dd></div>}
+        {c.called_back_at && <div><dt>Called back</dt><dd>{when(c.called_back_at)}: {c.called_back_note}</dd></div>}
+      </dl>
+      {c.state === 'spam' && <button className="plain" disabled={busy} onClick={() => act('spam', { spam: false })}>Not spam</button>}
+      {c.state === 'to_call_back' && (
+        <form className="action" onSubmit={(e) => { e.preventDefault(); act('called-back', { note: new FormData(e.currentTarget).get('note') }); }}>
+          <label htmlFor={`note-${c.id}`}>After calling them, write what they said</label>
+          <input id={`note-${c.id}`} name="note" required maxLength={300} />
+          <div className="row"><button className="primary" disabled={busy}>Save call back</button><button type="button" className="plain" disabled={busy} onClick={() => act('spam', { spam: true })}>Mark as spam</button></div>
+        </form>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+    </>
+  );
+}
+
+function CallRecord({ call: c, title, onChange }) {
   return (
     <details><summary>{title}</summary>
+      {c.state !== 'complaint' && <FollowUp call={c} onChange={onChange} />}
       <Recording call={c} />
       {c.transcript.length ? <ol className="lines">{c.transcript.map((l, i) => <li key={i} className={l.who}><b>{l.who === 'bot' ? 'Bot' : 'Caller'}</b><p>{l.text}</p></li>)}</ol> : <p className="hint">No words were saved for this call.</p>}
     </details>
@@ -56,23 +91,28 @@ function CallRecord({ call: c, title }) {
 }
 const kindOf = (c) => (c.kind === 'callback' ? 'Call back' : 'Complaint call');
 
-function Calls({ onClose }) {
+const VIEWS = { all: 'All', to_call_back: 'To call back', spam: 'Spam' };
+function Calls({ onClose, onChange }) {
+  const [view, setView] = useState('all');
   const [calls, setCalls] = useState(null);
   const [error, setError] = useState('');
   const panel = useRef(null);
-  useEffect(() => {
-    const load = () => api('calls').then((r) => { setCalls(r.calls); setError(''); }).catch((e) => setError(e.message));
-    panel.current?.focus(); load();
-    const t = setInterval(load, 5000);
-    return () => clearInterval(t);
-  }, []);
+  const shown = useRef(view);
+  const load = useCallback(async () => {
+    try {
+      const r = await api(`calls/${view}`);
+      if (shown.current === view) { setCalls(r.calls); setError(''); }
+    } catch (e) { setError(e.message); }
+  }, [view]);
+  useEffect(() => { panel.current?.focus(); }, []);
+  useEffect(() => { shown.current = view; load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [load, view]);
   return (
     <aside className="panel" tabIndex={-1} ref={panel} aria-label="Calls" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <header><h2>Calls</h2><button className="quiet" onClick={onClose}>Close</button></header>
-      <p className="hint">The latest 50 calls, including those that ended without a complaint.</p>
+      <div className="views" role="group" aria-label="Show">{Object.entries(VIEWS).map(([k, name]) => <button key={k} aria-pressed={view === k} onClick={() => { setCalls(null); setView(k); }}>{name}</button>)}</div>
       {error && <p className="error" role="alert">{error}</p>}
-      {calls && !calls.length && <p>No calls yet.</p>}
-      {calls?.map((c) => <CallRecord key={c.id} call={c} title={<>{kindOf(c)}, {when(c.started_at)}<span className="for">{c.number ?? 'No complaint saved'}{!c.ended_at && ', still on or cut off'}</span></>} />)}
+      {calls && !calls.length && <p className="hint">{{ all: 'No calls yet.', to_call_back: 'Nobody is waiting for a call back.', spam: 'No spam calls.' }[view]}</p>}
+      {calls?.map((c) => <CallRecord key={c.id} call={c} onChange={() => Promise.all([load(), onChange()])} title={<>{kindOf(c)}, {when(c.started_at)}<span className={`for ${c.state}`}>{c.number ?? CALL_STATE[c.state]}</span></>} />)}
     </aside>
   );
 }
@@ -146,6 +186,7 @@ function Ticket({ id, stamp, onClose, onChange }) {
 export default function Dashboard() {
   const [tickets, setTickets] = useState(null);
   const [error, setError] = useState('');
+  const [toCallBack, setToCallBack] = useState(0);
   const [open, setOpen] = useState(null);
   const [filter, setFilter] = useState({ status: '', ward: '', category: '' });
   const [alert, setAlert] = useState(null);
@@ -154,8 +195,8 @@ export default function Dashboard() {
 
   const load = useCallback(async () => {
     try {
-      const { tickets: list } = await api('tickets');
-      setTickets(list); setError('');
+      const { tickets: list, toCallBack: n } = await api('tickets');
+      setTickets(list); setToCallBack(n); setError('');
       const real = list.filter((t) => !t.is_sample);
       if (known.current) {
         const fresh = real.find((t) => !known.current.has(t.id));
@@ -183,7 +224,7 @@ export default function Dashboard() {
       <header className="top">
         <h1>{config.helpline}<span>{config.panchayat}</span></h1>
         <nav>
-          <button onClick={() => setOpen(open === 'calls' ? null : 'calls')} aria-pressed={open === 'calls'}>Calls</button>
+          <button onClick={() => setOpen(open === 'calls' ? null : 'calls')} aria-pressed={open === 'calls'}>Calls{toCallBack > 0 && ` (${toCallBack} to call back)`}</button>
           <a href="/call" target="_blank">Open the villager's phone</a>
           {confirming
             ? <span className="ask">Clear all demo complaints and recordings? <button onClick={async () => { await api('reset', {}).catch((e) => setError(e.message)); known.current = null; setOpen(null); setAlert(null); setConfirming(false); load(); }}>Clear</button><button onClick={() => setConfirming(false)}>Keep</button></span>
@@ -218,7 +259,7 @@ export default function Dashboard() {
           </ul>
           {tickets && !shown.length && <p className="hint">No complaints match. Change the filters to see more.</p>}
         </main>
-        {open === 'calls' ? <Calls onClose={() => setOpen(null)} /> : open ? <Ticket id={open} stamp={`${current?.updated_at} ${current?.callback_at} ${current?.call_updates}`} onClose={() => setOpen(null)} onChange={load} />
+        {open === 'calls' ? <Calls onClose={() => setOpen(null)} onChange={load} /> : open ? <Ticket id={open} stamp={`${current?.updated_at} ${current?.callback_at} ${current?.call_updates}`} onClose={() => setOpen(null)} onChange={load} />
           : <aside className="charts"><Bars title="Complaints by category" rows={byCategory} /><Bars title="Complaints by ward" rows={byWard} /><p className="hint">Includes made-up sample complaints.</p></aside>}
       </div>
     </div>

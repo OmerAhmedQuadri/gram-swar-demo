@@ -110,11 +110,21 @@ try {
   await desk.click('.panel summary >> nth=0'); await desk.waitForSelector('.panel details[open] >> text=Listen to the call'); assert.match(await desk.textContent('.panel summary >> nth=0'), /No complaint saved/);
   await desk.click('.panel summary >> nth=4'); await desk.click('.panel details:nth-of-type(5) >> text=Listen to the call');
   await desk.waitForFunction(() => { const a = document.querySelector('.panel audio'); return a && a.duration > 1 && a.duration < 60 && !a.paused && a.currentTime > 0.3; }); await shot(desk, '11-listen');
-  const link = await desk.evaluate(async () => { const { calls } = await (await fetch('/api/calls')).json(); return `/api/calls/${calls[0].id}/recording`; });
+  const link = await desk.evaluate(async () => { const { calls } = await (await fetch('/api/calls/all')).json(); return `/api/calls/${calls[0].id}/recording`; });
   assert.equal((await fetch(base + link)).status, 401); assert.equal((await fetch(base + link, { method: 'POST', body: 'x', headers: { 'content-type': 'audio/webm' } })).status, 401);
   const cookie = (await ctx.cookies()).map((c) => `${c.name}=${c.value}`).join('; ');
   assert.equal((await fetch(base + link, { method: 'POST', body: 'x', headers: { cookie, 'content-type': 'text/html' } })).status, 400);
   step('every call can be heard on the dashboard, after signing in');
+
+  assert.match(await desk.textContent('nav'), /1 to call back/);
+  script = async (bot) => { await bot.says('నమస్కారం!'); await bot.hears('లోన్ కావాలా?'); await bot.uses('end_call', { reason: 'spam', note: 'Loan advertisement' }); };
+  await phone.click('.big.green'); await phone.waitForSelector('text=Call ended', { timeout: 15000 });
+  await desk.click('.views >> text=Spam'); await desk.waitForFunction(() => document.querySelectorAll('.panel details').length === 1); await desk.click('.panel summary'); await desk.waitForSelector('text=Voice bot: Loan advertisement'); await shot(desk, '12-spam');
+  await desk.click('text="Not spam"'); await desk.waitForSelector('text=No spam calls'); await desk.waitForSelector('nav >> text=/2 to call back/');
+  await desk.click('.views >> text=To call back'); await desk.waitForFunction(() => document.querySelectorAll('.panel details').length === 2); await desk.click('.panel summary >> nth=0'); await desk.waitForSelector('text=Marked as not spam by');
+  await desk.fill('.panel input[name=note] >> nth=0', 'Has a water problem in ward 2'); await shot(desk, '13-call-back'); await desk.click('text=Save call back >> nth=0');
+  await desk.waitForFunction(() => document.querySelectorAll('.panel details').length === 1); await desk.waitForSelector('nav >> text=/1 to call back/');
+  step('spam can be cleared by the Secretary, and a call back is written down');
 
   const viaPhone = (tool, args) => fetch(`${base}/api/bot`, { method: 'POST', headers: { 'x-bot-secret': 'phone-secret', 'content-type': 'application/json' }, body: JSON.stringify({ phone_call_id: 'abc', tool, args }) }).then((r) => r.json());
   assert.equal((await viaPhone('review_complaint', { ...light, category: 'water', ward: 2 })).status, 'read_back'); assert.match((await viaPhone('register_complaint')).number, /00002$/);
