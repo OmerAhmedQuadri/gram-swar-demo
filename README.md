@@ -38,7 +38,14 @@ Use Chrome and earphones. Without earphones the bot can hear itself and stop mid
 
 ## Put it online
 
-Set `GEMINI_API_KEY`, `DEMO_PASSCODE` and `DATABASE_URL` (Supabase) on the host. The microphone only works on `https` links. Tables are created on the first visit.
+The server keeps no data. It all goes to Supabase, and the tables are created on the first visit.
+
+1. Create `.env.local` with `GEMINI_API_KEY`, `DEMO_PASSCODE` and `DATABASE_URL` (Supabase "Session pooler" string).
+2. Install and build: `pnpm install && pnpm build`
+3. Keep it running: `pm2 start node_modules/next/dist/bin/next --name gram-swar -- start -p 3001 -H 127.0.0.1 && pm2 save`
+4. Point nginx at `http://127.0.0.1:3001`, set `client_max_body_size 10m;` for photos, and add https with certbot. The microphone only works on `https` links.
+
+To update later: `git pull && pnpm install && pnpm build && pm2 restart gram-swar`
 
 ## Connect a phone number later
 
