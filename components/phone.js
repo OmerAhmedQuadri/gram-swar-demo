@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, startCall } from '@/lib/voice.js';
 import { config } from '@/gram.config.js';
+import { Player } from './player.js';
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
@@ -31,6 +32,7 @@ export default function Phone() {
   const [seconds, setSeconds] = useState(0);
   const [problem, setProblem] = useState('');
   const [recording, setRecording] = useState(null);
+  const [notSaved, setNotSaved] = useState(false);
   const call = useRef(null);
   const foot = useRef(null);
 
@@ -55,7 +57,7 @@ export default function Phone() {
   async function begin(kind, ticket) {
     setState('connecting'); setLines([]); setDetails(null); setResult(null); setProblem(''); setSeconds(0); setMuted(false);
     if (recording) URL.revokeObjectURL(recording.url);
-    setRecording(null);
+    setRecording(null); setNotSaved(false);
     call.current = await startCall({
       kind, ticket, language,
       on: {
@@ -66,7 +68,8 @@ export default function Phone() {
           if (r.details) setDetails(r.details);
           if (['registered', 'joined', 'closed', 'reopened'].includes(r.status)) setResult(r);
         },
-        recording: (blob) => setRecording({ url: URL.createObjectURL(blob), ext: blob.type.includes('mp4') ? 'm4a' : 'webm' }),
+        recording: (blob) => setRecording({ url: URL.createObjectURL(blob), type: blob.type }),
+        notSaved: () => setNotSaved(true),
         end(message) { setProblem(message ?? ''); setSpeaking(false); setState('ended'); call.current = null; },
       },
     });
@@ -98,6 +101,7 @@ export default function Phone() {
                 {Object.entries(config.languages).map(([k, v]) => <option key={k} value={k}>{v}{k === 'te' ? '' : ' (testing)'}</option>)}
               </select>
             </label>
+            <p className="note">Calls are recorded so the team can review them.</p>
           </>
         )}
         {state === 'ringing' && <div className="pair"><button className="big green" onClick={() => begin('callback', incoming.id)}>Answer</button><button className="big red" onClick={decline}>Decline</button></div>}
@@ -122,7 +126,8 @@ export default function Phone() {
           </dl>
         )}
         {outcome && <p className={`outcome ${result.status}`}>{outcome}</p>}
-        {recording && <div className="recording"><audio controls src={recording.url} /><a href={recording.url} download={`gram-swar-call.${recording.ext}`}>Download recording</a></div>}
+        {recording && <Player key={recording.url} {...recording} />}
+        {notSaved && <p className="error" role="alert">This recording did not reach the dashboard. Download it here before you leave the page.</p>}
         <div ref={foot} />
       </section>
     </main>

@@ -38,7 +38,7 @@ Use Chrome and earphones. Without earphones the bot can hear itself and stop mid
 
 ## Put it online
 
-The server keeps no data. It all goes to Supabase, and the tables are created on the first visit.
+The server keeps no data. Complaints, photos and call recordings all go to Supabase, and the tables are created on the first visit.
 
 1. Create `.env.local` with `GEMINI_API_KEY`, `DEMO_PASSCODE` and `DATABASE_URL` (Supabase "Session pooler" string).
 2. Install, check the database and build: `pnpm install && pnpm check:db && pnpm build`

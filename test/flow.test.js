@@ -77,6 +77,19 @@ test('calls at the same moment never share a number', async () => {
   assert.equal(new Set(made.map((t) => t.number)).size, 8);
 });
 
+test('a recording is kept once, listed, and cleared with the demo', async () => {
+  const c = await newCall();
+  const audio = Buffer.from([26, 69, 0, 255, 128]);
+  await db.saveRecording(c.id, 'audio/webm', audio);
+  await db.saveRecording(c.id, 'audio/webm', Buffer.from([1]));
+  const kept = await db.getRecording(c.id);
+  assert.deepEqual([kept.type, ...kept.audio], ['audio/webm', ...audio]);
+  const row = (await db.listCalls()).find((x) => x.id === c.id);
+  assert.ok(row.recorded && row.number === null, 'listed even without a complaint');
+  await db.resetDemo();
+  await assert.rejects(db.getRecording(c.id), /No recording/);
+});
+
 test('instructions carry the fixed lines and only known tools', () => {
   const s = instructions({ kind: 'complaint' });
   for (const n of tools('complaint').map((x) => x.name)) assert.ok(s.includes(n), n);

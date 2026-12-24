@@ -48,6 +48,8 @@ async function voiceKey() {
 const cleanTranscript = (t) =>
   (Array.isArray(t) ? t : []).slice(0, 500).map((l) => ({ who: l?.who === 'bot' ? 'bot' : 'caller', text: String(l?.text ?? '').slice(0, 2000) })).filter((l) => l.text.trim());
 
+const MAX_RECORDING = 8_000_000; // about 8 minutes, well under nginx's 10 MB limit
+
 const routes = {
   'GET tickets': async () => ({ tickets: await db.listTickets() }),
   'GET tickets/:id': ([, n]) => db.getTicket(id(n)),
@@ -71,6 +73,19 @@ const routes = {
     }
     const call = await db.createCall({ kind, channel: 'web', ticketId: ticket?.id });
     return { call: call.id, ...key, config: liveConfig({ kind, language, ticket, voice: liveVoice() }) };
+  },
+  'GET calls': async () => ({ calls: await db.listCalls() }),
+  'POST calls/:id/recording': async ([, c], _, request) => {
+    const type = (request.headers.get('content-type') ?? '').split(';')[0];
+    if (!['audio/webm', 'audio/mp4', 'audio/ogg'].includes(type)) throw new UserError('That is not a call recording.');
+    if (Number(request.headers.get('content-length')) > MAX_RECORDING) throw new UserError('The recording is too large to save.');
+    const audio = Buffer.from(await request.arrayBuffer());
+    if (!audio.length || audio.length > MAX_RECORDING) throw new UserError('The recording is empty or too large to save.');
+    await db.saveRecording(uuid(c), type, audio);
+  },
+  'GET calls/:id/recording': async ([, c]) => {
+    const { type, audio } = await db.getRecording(uuid(c));
+    return new Response(audio, { headers: { 'content-type': type, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' } });
   },
   'POST calls/:id/end': async ([, c], b) => void (await db.endCall(uuid(c), cleanTranscript(b.transcript))),
 
@@ -100,7 +115,7 @@ async function handle(request, { params }) {
   const problem = setupProblem();
   if (problem) return Response.json({ error: problem }, { status: 503 });
   try {
-    const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
+    const body = request.method === 'POST' && path.at(-1) !== 'recording' ? await request.json().catch(() => ({})) : {};
     if (request.method === 'POST' && path.join('/') === 'login') {
       if (!process.env.DEMO_PASSCODE || !same(String(body.passcode ?? ''), process.env.DEMO_PASSCODE)) return Response.json({ error: 'That passcode is not right.' }, { status: 401 });
       (await cookies()).set(COOKIE, ticketFor(process.env.DEMO_PASSCODE), { httpOnly: true, sameSite: 'lax', secure: new URL(request.url).protocol === 'https:', path: '/', maxAge: 60 * 60 * 24 * 14 });
@@ -110,7 +125,8 @@ async function handle(request, { params }) {
     if (!found) return Response.json({ error: 'Not found.' }, { status: 404 });
     const provider = found.key.includes(' bot') && same(request.headers.get('x-bot-secret'), process.env.BOT_SECRET);
     if (!provider && !(await signedIn())) return Response.json({ error: 'Sign in first.' }, { status: 401 });
-    return Response.json((await found.run(path, body ?? {})) ?? { ok: true });
+    const result = await found.run(path, body ?? {}, request);
+    return result instanceof Response ? result : Response.json(result ?? { ok: true });
   } catch (e) {
     if (e instanceof UserError) return Response.json({ error: e.message }, { status: 400 });
     console.error(e);

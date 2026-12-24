@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/voice.js';
 import { config } from '@/gram.config.js';
+import { Player } from './player.js';
 
 const when = (d) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: config.timeZone }).format(new Date(d));
 const place = (t) => [t.landmark, t.ward && `Ward ${t.ward}`].filter(Boolean).join(', ') || 'Place not given';
@@ -25,6 +26,55 @@ async function shrink(file) {
   c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.8);
+}
+
+function Recording({ call }) {
+  const [audio, setAudio] = useState(null);
+  const [state, setState] = useState('');
+  useEffect(() => () => { if (audio) URL.revokeObjectURL(audio.url); }, [audio]);
+  if (!call.recorded) return <p className="hint">No recording was saved for this call.</p>;
+  if (audio) return <Player {...audio} play />;
+  async function listen() {
+    setState('loading');
+    try {
+      const r = await fetch(`/api/calls/${call.id}/recording`);
+      if (!r.ok) throw new Error();
+      const blob = await r.blob();
+      setAudio({ url: URL.createObjectURL(blob), type: blob.type });
+    } catch { setState('failed'); }
+  }
+  return <><button className="plain" disabled={state === 'loading'} onClick={listen}>{state === 'loading' ? 'Loading' : 'Listen to the call'}</button>{state === 'failed' && <p className="error" role="alert">The recording did not load. Try again.</p>}</>;
+}
+
+function CallRecord({ call: c, title }) {
+  return (
+    <details><summary>{title}</summary>
+      <Recording call={c} />
+      {c.transcript.length ? <ol className="lines">{c.transcript.map((l, i) => <li key={i} className={l.who}><b>{l.who === 'bot' ? 'Bot' : 'Caller'}</b><p>{l.text}</p></li>)}</ol> : <p className="hint">No words were saved for this call.</p>}
+    </details>
+  );
+}
+const kindOf = (c) => (c.kind === 'callback' ? 'Call back' : 'Complaint call');
+
+function Calls({ onClose }) {
+  const [calls, setCalls] = useState(null);
+  const [error, setError] = useState('');
+  const panel = useRef(null);
+  useEffect(() => {
+    const load = () => api('calls').then((r) => { setCalls(r.calls); setError(''); }).catch((e) => setError(e.message));
+    panel.current?.focus(); load();
+    const t = setInterval(load, 5000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <aside className="panel" tabIndex={-1} ref={panel} aria-label="Calls" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <header><h2>Calls</h2><button className="quiet" onClick={onClose}>Close</button></header>
+      <p className="hint">The latest 50 calls, including those that ended without a complaint.</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      {calls && !calls.length && <p>No calls yet.</p>}
+      {calls?.map((c) => <CallRecord key={c.id} call={c} title={<>{kindOf(c)}, {when(c.started_at)}<span className="for">{c.number ?? 'No complaint saved'}{!c.ended_at && ', still on or cut off'}</span></>} />)}
+    </aside>
+  );
 }
 
 function Ticket({ id, stamp, onClose, onChange }) {
@@ -88,11 +138,7 @@ function Ticket({ id, stamp, onClose, onChange }) {
 
       <h3>History</h3>
       <ol className="history">{t.history.map((h, i) => <li key={i}><time>{when(h.created_at)}</time><b>{config.statuses[h.status]}</b><p>{h.note}</p><span>{h.actor}</span></li>)}</ol>
-      {t.calls.map((c) => (
-        <details key={c.id}><summary>{c.kind === 'callback' ? 'Call back' : 'Complaint call'}, {when(c.started_at)}</summary>
-          {c.transcript.length ? <ol className="lines">{c.transcript.map((l, i) => <li key={i} className={l.who}><b>{l.who === 'bot' ? 'Bot' : 'Caller'}</b><p>{l.text}</p></li>)}</ol> : <p>No words were saved for this call.</p>}
-        </details>
-      ))}
+      {t.calls.map((c) => <CallRecord key={c.id} call={c} title={`${kindOf(c)}, ${when(c.started_at)}`} />)}
     </aside>
   );
 }
@@ -137,9 +183,10 @@ export default function Dashboard() {
       <header className="top">
         <h1>{config.helpline}<span>{config.panchayat}</span></h1>
         <nav>
+          <button onClick={() => setOpen(open === 'calls' ? null : 'calls')} aria-pressed={open === 'calls'}>Calls</button>
           <a href="/call" target="_blank">Open the villager's phone</a>
           {confirming
-            ? <span className="ask">Clear all demo complaints? <button onClick={async () => { await api('reset', {}).catch((e) => setError(e.message)); known.current = null; setOpen(null); setAlert(null); setConfirming(false); load(); }}>Clear</button><button onClick={() => setConfirming(false)}>Keep</button></span>
+            ? <span className="ask">Clear all demo complaints and recordings? <button onClick={async () => { await api('reset', {}).catch((e) => setError(e.message)); known.current = null; setOpen(null); setAlert(null); setConfirming(false); load(); }}>Clear</button><button onClick={() => setConfirming(false)}>Keep</button></span>
             : <button onClick={() => setConfirming(true)}>Start a new demo</button>}
         </nav>
       </header>
@@ -171,7 +218,7 @@ export default function Dashboard() {
           </ul>
           {tickets && !shown.length && <p className="hint">No complaints match. Change the filters to see more.</p>}
         </main>
-        {open ? <Ticket id={open} stamp={current?.updated_at + String(current?.callback_at)} onClose={() => setOpen(null)} onChange={load} />
+        {open === 'calls' ? <Calls onClose={() => setOpen(null)} /> : open ? <Ticket id={open} stamp={`${current?.updated_at} ${current?.callback_at} ${current?.call_updates}`} onClose={() => setOpen(null)} onChange={load} />
           : <aside className="charts"><Bars title="Complaints by category" rows={byCategory} /><Bars title="Complaints by ward" rows={byWard} /><p className="hint">Includes made-up sample complaints.</p></aside>}
       </div>
     </div>

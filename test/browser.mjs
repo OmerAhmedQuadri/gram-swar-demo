@@ -105,6 +105,17 @@ try {
   script = async (bot, ws) => { await bot.says('నమస్కారం!'); ws.close(1011, 'quota'); };
   await phone.click('.big.green'); await phone.waitForSelector('text=The call dropped'); step('a dropped call is explained');
 
+  await phone.waitForTimeout(500); assert.equal(await phone.$('text=/did not reach the dashboard/'), null);
+  await desk.click('nav >> text=Calls'); await desk.waitForFunction(() => document.querySelectorAll('.panel details').length === 5); await shot(desk, '10-calls');
+  await desk.click('.panel summary >> nth=0'); await desk.waitForSelector('.panel details[open] >> text=Listen to the call'); assert.match(await desk.textContent('.panel summary >> nth=0'), /No complaint saved/);
+  await desk.click('.panel summary >> nth=4'); await desk.click('.panel details:nth-of-type(5) >> text=Listen to the call');
+  await desk.waitForFunction(() => { const a = document.querySelector('.panel audio'); return a && a.duration > 1 && a.duration < 60 && !a.paused && a.currentTime > 0.3; }); await shot(desk, '11-listen');
+  const link = await desk.evaluate(async () => { const { calls } = await (await fetch('/api/calls')).json(); return `/api/calls/${calls[0].id}/recording`; });
+  assert.equal((await fetch(base + link)).status, 401); assert.equal((await fetch(base + link, { method: 'POST', body: 'x', headers: { 'content-type': 'audio/webm' } })).status, 401);
+  const cookie = (await ctx.cookies()).map((c) => `${c.name}=${c.value}`).join('; ');
+  assert.equal((await fetch(base + link, { method: 'POST', body: 'x', headers: { cookie, 'content-type': 'text/html' } })).status, 400);
+  step('every call can be heard on the dashboard, after signing in');
+
   const viaPhone = (tool, args) => fetch(`${base}/api/bot`, { method: 'POST', headers: { 'x-bot-secret': 'phone-secret', 'content-type': 'application/json' }, body: JSON.stringify({ phone_call_id: 'abc', tool, args }) }).then((r) => r.json());
   assert.equal((await viaPhone('review_complaint', { ...light, category: 'water', ward: 2 })).status, 'read_back'); assert.match((await viaPhone('register_complaint')).number, /00002$/);
   assert.equal((await fetch(`${base}/api/tickets`, { headers: { 'x-bot-secret': 'phone-secret' } })).status, 401); step('a phone line can use the same bot, and only the bot');
