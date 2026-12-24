@@ -126,8 +126,22 @@ try {
   await desk.waitForFunction(() => document.querySelectorAll('.panel details').length === 1); await desk.waitForSelector('nav >> text=/1 to call back/');
   step('spam can be cleared by the Secretary, and a call back is written down');
 
+  script = async (bot) => { await bot.says('నమస్కారం!'); await bot.uses('review_complaint', { ...light, category: 'water', ward: 3, description_en: 'No water', landmark: 'near the tank', caller_name: 'Sita' }); await bot.uses('end_call', { reason: 'spam', note: 'Marked by mistake' }); };
+  await phone.click('.big.green'); await phone.waitForSelector('text=Call ended', { timeout: 15000 });
+  await desk.click('.views >> text=Spam'); await desk.click('.panel summary >> nth=0'); await desk.click('text=Not spam, register complaint');
+  assert.equal(await desk.inputValue('[name=description_en]'), 'No water'); assert.equal(await desk.inputValue('[name=ward]'), '3'); await shot(desk, '14-register');
+  await desk.fill('[name=description_en]', 'No water for two days'); await desk.selectOption('[name=ward]', '4'); await desk.selectOption('[name=priority]', 'high'); await desk.click('.fields >> text="Register complaint"');
+  await desk.waitForSelector('.panel h2:has-text("GS-")'); await desk.waitForSelector('.panel >> text=No water for two days'); assert.match(await desk.textContent('.panel .facts'), /Ward 4.*High/s); assert.match(await desk.textContent('.panel .history'), /Complaint by SitaPanchayat Secretary/);
+  await desk.waitForTimeout(2500); assert.equal(await desk.$('.alert'), null, 'no alert about their own work'); await shot(desk, '15-registered');
+  script = async (bot, ws) => { await bot.says('నమస్కారం!'); ws.close(1011, 'quota'); };
+  await phone.click('.big.green'); await phone.waitForSelector('text=The call dropped');
+  await desk.click('nav >> text=Calls'); await desk.click('.panel summary >> nth=0'); await desk.click('.panel details[open] >> text=Register complaint');
+  await desk.fill('[name=description_en]', 'Tap is dry'); await desk.selectOption('[name=category]', 'water'); await desk.selectOption('[name=ward]', '4'); await desk.fill('[name=landmark]', 'near the tank'); await desk.click('.fields >> text="Register complaint"');
+  await desk.waitForSelector('text=Is it one of these open complaints?'); await shot(desk, '16-same'); await desk.click('text=Add this caller to it'); await desk.waitForSelector('.panel h2:has-text("GS-")'); await desk.waitForSelector('.panel >> text=/^2 \\(/');
+  step('a spam call becomes a complaint with corrected details, and a repeat joins it');
+
   const viaPhone = (tool, args) => fetch(`${base}/api/bot`, { method: 'POST', headers: { 'x-bot-secret': 'phone-secret', 'content-type': 'application/json' }, body: JSON.stringify({ phone_call_id: 'abc', tool, args }) }).then((r) => r.json());
-  assert.equal((await viaPhone('review_complaint', { ...light, category: 'water', ward: 2 })).status, 'read_back'); assert.match((await viaPhone('register_complaint')).number, /00002$/);
+  assert.equal((await viaPhone('review_complaint', { ...light, category: 'water', ward: 2 })).status, 'read_back'); assert.match((await viaPhone('register_complaint')).number, /00003$/);
   assert.equal((await fetch(`${base}/api/tickets`, { headers: { 'x-bot-secret': 'phone-secret' } })).status, 401); step('a phone line can use the same bot, and only the bot');
 
   await desk.setViewportSize({ width: 390, height: 800 }); await desk.click('.panel >> text=Close'); await shot(desk, '9-mobile');

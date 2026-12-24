@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import { GoogleGenAI } from '@google/genai';
 import { config } from '@/gram.config.js';
 import * as db from '@/lib/db.js';
-import { instructions, liveConfig, liveModel, liveVoice, tools, runTool } from '@/lib/bot.js';
+import { instructions, liveConfig, liveModel, liveVoice, tools, readDetails, runTool } from '@/lib/bot.js';
 import { COOKIE, same, signedIn, setupProblem, ticketFor } from '@/lib/auth.js';
 
 export const dynamic = 'force-dynamic';
@@ -88,6 +88,23 @@ const routes = {
   'GET calls/:id/recording': async ([, c]) => {
     const { type, audio } = await db.getRecording(uuid(c));
     return new Response(audio, { headers: { 'content-type': type, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' } });
+  },
+  // The Secretary turns a call into a complaint, after checking or correcting the details.
+  'POST calls/:id/register': async ([, c], b) => {
+    const by = 'Panchayat Secretary';
+    const call = await db.getCall({ id: uuid(c) });
+    if (!call) throw new UserError('That call does not exist.');
+    if (call.ticket_id) throw new UserError('This call already has a complaint.');
+    const { details, wrong } = readDetails(b);
+    if (b.same_as) return db.joinTicket(call.id, String(b.same_as).slice(0, 30), details.caller_name, by);
+    if (wrong) throw new UserError(wrong === 'ward' ? `Choose a ward from 1 to ${config.wards}.` : 'Choose a category.');
+    if (!details.description_en || !details.landmark) throw new UserError('Write the problem and the place.');
+    details.description ||= details.description_en;
+    if (b.new_problem !== true) {
+      const same = await db.findSimilar(details);
+      if (same.length) return { same };
+    }
+    return db.registerTicket(call.id, details, by);
   },
   'POST calls/:id/end': async ([, c], b) => void (await db.endCall(uuid(c), cleanTranscript(b.transcript))),
 

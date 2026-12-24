@@ -48,8 +48,53 @@ function Recording({ call }) {
 
 const CALL_STATE = { to_call_back: 'No complaint saved. Needs a call back', spam: 'Spam', called_back: 'No complaint saved. Called back', on_call: 'On the call now' };
 
+// Turns a call into a complaint. Starts from what the bot collected, and every detail can be changed.
+function RegisterForm({ call: c, onCancel, onRegistered }) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [same, setSame] = useState(null);
+  const form = useRef(null);
+  const d = c.draft ?? {};
+  async function send(choice) {
+    setBusy(true); setError('');
+    try {
+      const r = await api(`calls/${c.id}/register`, { ...Object.fromEntries(new FormData(form.current)), ...choice });
+      if (r.same) setSame(r.same); else return onRegistered(r);
+    } catch (e) { setError(e.message); }
+    setBusy(false);
+  }
+  const f = (name) => ({ id: `${name}-${c.id}`, name });
+  return (
+    <form className="action fields" ref={form} onChange={() => setSame(null)} onSubmit={(e) => { e.preventDefault(); send(); }}>
+      <label>Problem<textarea {...f('description_en')} rows={2} required maxLength={300} defaultValue={d.description_en} autoFocus /></label>
+      <label>In the caller's language (optional)<textarea {...f('description')} rows={2} maxLength={300} defaultValue={d.description === d.description_en ? '' : d.description} /></label>
+      <div className="two">
+        <label>Category<select {...f('category')} required defaultValue={d.category ?? ''}><option value="" disabled>Choose</option>{Object.entries(config.categories).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <label>Priority<select {...f('priority')} defaultValue={d.priority ?? 'medium'}>{Object.entries(config.priorities).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+      </div>
+      <label>Place<input {...f('landmark')} required maxLength={300} defaultValue={d.landmark} /></label>
+      <div className="two">
+        <label>Ward<select {...f('ward')} defaultValue={d.ward ?? ''}><option value="">Not known</option>{Array.from({ length: config.wards }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select></label>
+        <label>Since<input {...f('since')} maxLength={80} defaultValue={d.since} /></label>
+      </div>
+      <label>Caller's name<input {...f('caller_name')} maxLength={80} defaultValue={d.caller_name} /></label>
+      {same && (
+        <div className="same" role="alert"><b>Is it one of these open complaints?</b>
+          {same.map((t) => <p key={t.id}>{t.number}: {t.description_en} ({place(t)}) <button type="button" className="quiet" disabled={busy} onClick={() => send({ same_as: t.number })}>Add this caller to it</button></p>)}
+        </div>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="row">
+        {same ? <button type="button" className="primary" disabled={busy} onClick={() => send({ new_problem: true })}>No, register as new</button> : <button className="primary" disabled={busy}>Register complaint</button>}
+        <button type="button" className="plain" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
 // What the Secretary sees and can do when a call ended without a complaint.
-function FollowUp({ call: c, onChange }) {
+function FollowUp({ call: c, onChange, onRegistered }) {
+  const [registering, setRegistering] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   async function act(path, body) {
@@ -58,6 +103,7 @@ function FollowUp({ call: c, onChange }) {
     setBusy(false);
   }
   const d = c.draft;
+  if (registering) return <RegisterForm call={c} onCancel={() => setRegistering(false)} onRegistered={onRegistered} />;
   return (
     <>
       <dl className="facts">
@@ -67,12 +113,13 @@ function FollowUp({ call: c, onChange }) {
         {c.state !== 'spam' && c.spam_by && <div><dt>Marked as not spam by</dt><dd>{c.spam_by}</dd></div>}
         {c.called_back_at && <div><dt>Called back</dt><dd>{when(c.called_back_at)}: {c.called_back_note}</dd></div>}
       </dl>
+      {c.state !== 'on_call' && <button className="primary" onClick={() => setRegistering(true)}>{c.state === 'spam' ? 'Not spam, register complaint' : 'Register complaint'}</button>}
       {c.state === 'spam' && <button className="plain" disabled={busy} onClick={() => act('spam', { spam: false })}>Not spam</button>}
       {c.state === 'to_call_back' && (
         <form className="action" onSubmit={(e) => { e.preventDefault(); act('called-back', { note: new FormData(e.currentTarget).get('note') }); }}>
-          <label htmlFor={`note-${c.id}`}>After calling them, write what they said</label>
+          <label htmlFor={`note-${c.id}`}>No complaint to register? Write what they said</label>
           <input id={`note-${c.id}`} name="note" required maxLength={300} />
-          <div className="row"><button className="primary" disabled={busy}>Save call back</button><button type="button" className="plain" disabled={busy} onClick={() => act('spam', { spam: true })}>Mark as spam</button></div>
+          <div className="row"><button className="plain" disabled={busy}>Save call back</button><button type="button" className="plain" disabled={busy} onClick={() => act('spam', { spam: true })}>Mark as spam</button></div>
         </form>
       )}
       {error && <p className="error" role="alert">{error}</p>}
@@ -80,10 +127,10 @@ function FollowUp({ call: c, onChange }) {
   );
 }
 
-function CallRecord({ call: c, title, onChange }) {
+function CallRecord({ call: c, title, onChange, onRegistered }) {
   return (
     <details><summary>{title}</summary>
-      {c.state !== 'complaint' && <FollowUp call={c} onChange={onChange} />}
+      {c.state !== 'complaint' && <FollowUp call={c} onChange={onChange} onRegistered={onRegistered} />}
       <Recording call={c} />
       {c.transcript.length ? <ol className="lines">{c.transcript.map((l, i) => <li key={i} className={l.who}><b>{l.who === 'bot' ? 'Bot' : 'Caller'}</b><p>{l.text}</p></li>)}</ol> : <p className="hint">No words were saved for this call.</p>}
     </details>
@@ -92,7 +139,7 @@ function CallRecord({ call: c, title, onChange }) {
 const kindOf = (c) => (c.kind === 'callback' ? 'Call back' : 'Complaint call');
 
 const VIEWS = { all: 'All', to_call_back: 'To call back', spam: 'Spam' };
-function Calls({ onClose, onChange }) {
+function Calls({ onClose, onChange, onRegistered }) {
   const [view, setView] = useState('all');
   const [calls, setCalls] = useState(null);
   const [error, setError] = useState('');
@@ -112,7 +159,7 @@ function Calls({ onClose, onChange }) {
       <div className="views" role="group" aria-label="Show">{Object.entries(VIEWS).map(([k, name]) => <button key={k} aria-pressed={view === k} onClick={() => { setCalls(null); setView(k); }}>{name}</button>)}</div>
       {error && <p className="error" role="alert">{error}</p>}
       {calls && !calls.length && <p className="hint">{{ all: 'No calls yet.', to_call_back: 'Nobody is waiting for a call back.', spam: 'No spam calls.' }[view]}</p>}
-      {calls?.map((c) => <CallRecord key={c.id} call={c} onChange={() => Promise.all([load(), onChange()])} title={<>{kindOf(c)}, {when(c.started_at)}<span className={`for ${c.state}`}>{c.number ?? CALL_STATE[c.state]}</span></>} />)}
+      {calls?.map((c) => <CallRecord key={c.id} call={c} onRegistered={onRegistered} onChange={() => Promise.all([load(), onChange()])} title={<>{kindOf(c)}, {when(c.started_at)}<span className={`for ${c.state}`}>{c.number ?? CALL_STATE[c.state]}</span></>} />)}
     </aside>
   );
 }
@@ -209,6 +256,12 @@ export default function Dashboard() {
   }, []);
   useEffect(() => { load(); const t = setInterval(load, 2000); return () => clearInterval(t); }, [load]);
 
+  // Opens the complaint the Secretary has just registered, without an alert about their own work.
+  function registered(t) {
+    known.current?.set(t.id, (known.current.get(t.id) ?? 0) + 1);
+    setOpen(t.id); load();
+  }
+
   const all = tickets ?? [];
   const pending = all.filter((t) => t.status !== 'closed' && t.status !== 'resolved').length;
   const waiting = all.filter((t) => t.status === 'resolved').length;
@@ -259,7 +312,7 @@ export default function Dashboard() {
           </ul>
           {tickets && !shown.length && <p className="hint">No complaints match. Change the filters to see more.</p>}
         </main>
-        {open === 'calls' ? <Calls onClose={() => setOpen(null)} onChange={load} /> : open ? <Ticket id={open} stamp={`${current?.updated_at} ${current?.callback_at} ${current?.call_updates}`} onClose={() => setOpen(null)} onChange={load} />
+        {open === 'calls' ? <Calls onClose={() => setOpen(null)} onChange={load} onRegistered={registered} /> : open ? <Ticket id={open} stamp={`${current?.updated_at} ${current?.callback_at} ${current?.call_updates}`} onClose={() => setOpen(null)} onChange={load} />
           : <aside className="charts"><Bars title="Complaints by category" rows={byCategory} /><Bars title="Complaints by ward" rows={byWard} /><p className="hint">Includes made-up sample complaints.</p></aside>}
       </div>
     </div>

@@ -7,7 +7,7 @@
 * { box-sizing: border-box; }
 body, h1, h2, h3, p, dl, dd, ul, ol, figure { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
-button, select, input { font: inherit; color: inherit; }
+button, select, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; }
 button:disabled { cursor: default; opacity: .55; }
 :focus-visible { outline: 3px solid #f0a81c; outline-offset: 2px; }
@@ -15,7 +15,7 @@ button:disabled { cursor: default; opacity: .55; }
 .primary, .plain { padding: .6rem 1rem .4rem; border-radius: 4px; font-weight: 600; }
 .primary { background: var(--ink); color: #fff; }
 .plain { background: var(--sheet); box-shadow: inset 0 0 0 1px var(--rule); }
-select, input { padding: .5rem .6rem .34rem; border: 1px solid #9fb1cd; border-radius: 4px; background: var(--sheet); min-width: 0; }
+select, input, textarea { padding: .5rem .6rem .34rem; border: 1px solid #9fb1cd; border-radius: 4px; background: var(--sheet); min-width: 0; }
 .error { color: #8d1c2d; background: #fde9ec; border-left: 4px solid var(--margin); padding: .6rem .9rem; }
 .hint { color: var(--soft); max-width: 60ch; }
 
@@ -77,8 +77,10 @@ details { margin-top: 1.1rem; } summary { cursor: pointer; font-weight: 600; } .
 .for.to_call_back { color: var(--amber); font-weight: 600; }
 .views { display: flex; gap: .4rem; margin: .6rem 0 .2rem; } .views button { padding: .45rem .8rem .25rem; border-radius: 4px; }
 .views button[aria-pressed='true'] { background: var(--ink); color: #fff; font-weight: 600; } .views + .hint { margin-top: .9rem; }
-details > .plain { margin-right: .6rem; }
-details > .plain, details > .hint, details > .recording { margin-top: .7rem; }
+.fields { justify-items: stretch; } .fields label { display: grid; gap: .2rem; } .fields textarea { width: 100%; resize: vertical; font-weight: 400; } .fields :is(input, select) { width: 100%; font-weight: 400; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; } .same { background: var(--amber-bg); padding: .6rem .8rem; } .same .quiet { font-weight: 600; }
+details > .plain, details > .primary { margin-right: .6rem; }
+details > .plain, details > .primary, details > .hint, details > .recording { margin-top: .7rem; }
 
 /* conversation, on both pages */
 .lines { display: grid; gap: .8rem; margin-top: .8rem; }

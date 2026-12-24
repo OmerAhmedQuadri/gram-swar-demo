@@ -107,8 +107,12 @@ test('calls without a complaint wait for a call back, and spam does not', async 
   assert.throws(() => db.markCalledBack(advert.id, ''), /Write what/);
   await db.markCalledBack(advert.id, 'Wants a water connection');
   assert.equal((await find(advert)).state, 'called_back'); assert.equal(await db.countToCallBack(), 1);
+  const t = await db.registerTicket(advert.id, { ...light, ward: 2, caller_name: '' }, 'Panchayat Secretary');
+  assert.equal((await find(advert)).number, t.number);
+  assert.equal((await db.getTicket(t.id)).history[0].actor, 'Panchayat Secretary');
   const done = await newCall();
   await act(done, 'review_complaint', light); await act(done, 'register_complaint');
+  assert.ok((await find(done)).number);
   assert.equal((await act(done, 'end_call', { reason: 'spam' })).status, 'ok');
   assert.equal((await find(done)).state, 'complaint', 'a saved complaint is never spam');
   await assert.rejects(db.markSpam(done.id, true, 'x'), /already has a complaint/);
