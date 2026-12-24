@@ -1,0 +1,49 @@
+// Everything that may change for the demo is in this file.
+export const config = {
+  helpline: 'Gram Swar',
+  panchayat: 'Demo Gram Panchayat',
+  timeZone: 'Asia/Kolkata',
+  ticketPrefix: 'GS',
+  wards: 10,
+
+  // From section 5 of the BRD.
+  categories: {
+    water: 'Drinking water',
+    sanitation: 'Sanitation and drainage',
+    garbage: 'Garbage',
+    streetlight: 'Street lighting',
+    road: 'Roads',
+    health: 'Public health',
+    other: 'Other',
+  },
+  priorities: { high: 'High', medium: 'Medium', low: 'Low' },
+
+  // Made-up officials for the demo.
+  officials: ['Electrician', 'Water supply operator', 'Sanitation inspector', 'Works assistant'],
+
+  statuses: {
+    registered: 'Registered',
+    assigned: 'Assigned',
+    resolved: 'Resolved, awaiting confirmation',
+    closed: 'Closed',
+    reopened: 'Reopened',
+  },
+
+  // Telugu is the demo language. The others let the team test without knowing Telugu.
+  languages: { te: 'Telugu', hi: 'Hindi', en: 'English' },
+
+  call: {
+    maxMinutes: 8,
+    silenceMs: 1000, // how long the bot waits before treating a pause as finished
+    callbackDelaySeconds: 5, // how soon the villager's phone rings after "Mark as fixed"
+  },
+
+  // Sentences the bot must say as written. A Telugu speaker should check these.
+  lines: {
+    greeting: 'నమస్కారం! గ్రామ స్వర్ ఫిర్యాదుల కేంద్రానికి స్వాగతం. నేను AI సహాయకురాలిని. మీ సమస్య ఏమిటో చెప్పండి.',
+    readBack: 'నేను చెప్పింది సరిగ్గా ఉందా?',
+    registered: 'మీ ఫిర్యాదు విజయవంతంగా నమోదు చేయబడింది. మీ ఫిర్యాదు నంబర్ {number}.',
+    joined: 'ఈ సమస్యపై ఇప్పటికే ఫిర్యాదు నమోదైంది. మిమ్మల్ని కూడా అదే ఫిర్యాదుకు జోడించాను.',
+    callback: 'నమస్కారం! గ్రామ స్వర్ నుండి AI సహాయకురాలిని మాట్లాడుతున్నాను. మీరు నమోదు చేసిన సమస్య పరిష్కరించబడిందా?',
+  },
+};

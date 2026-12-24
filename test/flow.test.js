@@ -1,0 +1,96 @@
+// Checks the ticket rules without any voice or browser. Run with: pnpm test
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const dir = mkdtempSync(join(tmpdir(), 'gram-'));
+process.env.GRAM_DATA_DIR = dir;
+const db = await import('../lib/db.js');
+const { runTool, instructions, tools } = await import('../lib/bot.js');
+after(() => { rmSync(dir, { recursive: true, force: true }); if (process.env.DATABASE_URL) setTimeout(() => process.exit(), 200).unref(); });
+
+const photo = 'data:image/png;base64,AAAA';
+const light = { category: 'streetlight', priority: 'medium', description: 'స్కూల్ దగ్గర లైట్ వెలగడం లేదు', description_en: 'Streetlight near the school is off', landmark: 'near the school', ward: 5, since: '3 days', caller_name: 'Ramaiah' };
+const newCall = (kind = 'complaint', ticketId) => db.createCall({ kind, channel: 'web', ticketId });
+const act = async (call, tool, args) => runTool(await db.getCall({ id: call.id }), tool, args);
+await db.resetDemo();
+const year = new Date().getFullYear();
+
+test('the whole life of a complaint', async () => {
+  const a = await newCall();
+  assert.equal((await act(a, 'register_complaint')).status, 'error', 'cannot save before a review');
+  assert.equal((await act(a, 'review_complaint', { ...light, ward: 99 })).status, 'error', 'ward must exist');
+  assert.equal((await act(a, 'review_complaint', { ...light, caller_name: '' })).status, 'error', 'name is needed');
+  assert.equal((await act(a, 'review_complaint', light)).status, 'read_back');
+  const made = await act(a, 'register_complaint');
+  assert.match(made.number, new RegExp(`^GS-${year}-00001$`));
+  assert.deepEqual(await act(a, 'register_complaint'), made, 'saving twice gives the same ticket');
+
+  const b = await newCall();
+  assert.equal((await act(b, 'review_complaint', { ...light, ward: undefined, caller_name: 'Lakshmi' })).status, 'possible_duplicate');
+  assert.equal((await act(b, 'register_complaint')).status, 'possible_duplicate', 'cannot skip the duplicate question');
+  assert.equal((await act(b, 'join_complaint', { number: 'GS-1999-1' })).status, 'error');
+  assert.equal((await act(b, 'join_complaint', { number: made.number })).status, 'joined');
+  let [t] = await db.listTickets();
+  assert.equal(t.affected, 2);
+  assert.equal((await db.listTickets()).filter((x) => !x.is_sample).length, 1);
+
+  await assert.rejects(db.resolveTicket(t.id, photo), /registered/);
+  await db.assignTicket(t.id, 'Electrician');
+  await assert.rejects(db.resolveTicket(t.id, 'nope'), /photo/);
+  await db.resolveTicket(t.id, photo);
+  assert.equal(await db.ringing(), null, 'does not ring at once');
+  await db.requestCallback(t.id);
+  assert.equal((await db.ringing()).id, t.id);
+  assert.ok(await db.takeCallback(t.id));
+  assert.equal(await db.takeCallback(t.id), undefined, 'only one phone can answer');
+
+  const no = await newCall('callback', t.id);
+  assert.equal((await act(no, 'review_complaint', light)).status, 'error', 'callback has its own tools');
+  assert.equal((await act(no, 'record_feedback', { result: 'partly', comment: 'flickers' })).status, 'reopened');
+  await db.assignTicket(t.id, 'Electrician');
+  await db.resolveTicket(t.id, photo);
+  const yes = await newCall('callback', t.id);
+  assert.equal((await act(yes, 'record_feedback', { result: 'yes' })).status, 'closed');
+  assert.equal((await act(yes, 'record_feedback', { result: 'no' })).status, 'closed', 'one answer per call');
+
+  await db.endCall(yes.id, [{ who: 'bot', text: 'నమస్కారం' }]);
+  const full = await db.getTicket(t.id);
+  assert.deepEqual(full.history.map((h) => h.status), ['registered', 'registered', 'assigned', 'resolved', 'reopened', 'assigned', 'resolved', 'closed']);
+  assert.equal(full.calls.at(-1).transcript[0].text, 'నమస్కారం');
+});
+
+test('a closed complaint is not a duplicate, and a different one gets its own number', async () => {
+  const a = await newCall();
+  assert.equal((await act(a, 'review_complaint', light)).status, 'read_back');
+  assert.match((await act(a, 'register_complaint')).number, /00002$/);
+  const b = await newCall();
+  await act(b, 'review_complaint', { ...light, landmark: 'at the bus stop' });
+  assert.match((await act(b, 'register_complaint', { different_problem: true })).number, /00003$/);
+});
+
+test('calls at the same moment never share a number', async () => {
+  const calls = await Promise.all(Array.from({ length: 8 }, () => newCall()));
+  const made = await Promise.all(calls.map((c) => db.registerTicket(c.id, { ...light, category: 'road' })));
+  assert.equal(new Set(made.map((t) => t.number)).size, 8);
+});
+
+test('instructions carry the fixed lines and only known tools', () => {
+  const s = instructions({ kind: 'complaint' });
+  for (const n of tools('complaint').map((x) => x.name)) assert.ok(s.includes(n), n);
+  const c = instructions({ kind: 'callback', ticket: light });
+  for (const n of tools('callback').map((x) => x.name)) assert.ok(c.includes(n), n);
+  assert.ok(!/undefined|null/.test(s + c));
+});
+
+test('reset starts again at 00001 and keeps the samples', async () => {
+  await db.resetDemo();
+  const left = await db.listTickets();
+  assert.ok(left.length > 5 && left.every((t) => t.is_sample));
+  const a = await newCall();
+  await act(a, 'review_complaint', light);
+  assert.match((await act(a, 'register_complaint')).number, /00001$/);
+  await db.resetDemo();
+});

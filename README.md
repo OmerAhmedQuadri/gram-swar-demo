@@ -1,0 +1,55 @@
+# Gram Swar demo
+
+A Telugu voice bot that takes village complaints, and a dashboard where officials act on them.
+
+## Start it
+
+```
+pnpm install
+pnpm check        # tests the key, the Telugu greeting and the bot
+pnpm dev
+```
+
+Before `pnpm check`, copy `.env.example` to `.env.local` and add `GEMINI_API_KEY`. Works on Windows, WSL, Linux and Mac with Node 20.9 or newer. Run `pnpm install` again if you move the folder between Windows and WSL.
+
+- Dashboard: http://localhost:3000
+- Villager's phone: http://localhost:3000/call
+
+Use Chrome and earphones. Without earphones the bot can hear itself and stop mid-sentence.
+
+## Run the demo
+
+1. On the villager's phone, press **Call** and report a problem in Telugu.
+2. The complaint appears on the dashboard. Open it and assign an official.
+3. Add a photo and press **Mark as fixed**. The villager's phone rings after 5 seconds.
+4. Answer it. "Yes" closes the complaint. "No" or "partly" opens it again.
+5. To show duplicates, call again before closing it and report the same problem.
+
+**Start a new demo** clears the complaints, so the next take begins at 00001. The language menu has Hindi and English for testing without Telugu.
+
+## Change things
+
+| What | Where |
+| --- | --- |
+| Panchayat name, wards, officials, categories, fixed Telugu lines | `gram.config.js` |
+| How the bot behaves, and what it can do | `lib/bot.js` |
+| Ticket rules and data | `lib/db.js` |
+| The web call | `lib/voice.js` |
+
+## Put it online
+
+Set `GEMINI_API_KEY`, `DEMO_PASSCODE` and `DATABASE_URL` (Supabase) on the host. The microphone only works on `https` links. Tables are created on the first visit.
+
+## Connect a phone number later
+
+The web call is one way in. A phone provider can use the same bot:
+
+- `GET /api/bot/setup` gives the instructions and tools.
+- `POST /api/bot` runs a tool: `{ "phone_call_id": "...", "tool": "review_complaint", "args": { } }`
+- Send `BOT_SECRET` in the `x-bot-secret` header.
+
+This part covers taking complaints. The call back to a real phone still has to be built for the chosen provider.
+
+## Tests
+
+`pnpm test` checks the ticket rules. `pnpm test:browser` runs the full demo in Chrome with a stand-in for Google's voice service (Linux or WSL only).
