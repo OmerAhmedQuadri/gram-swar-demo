@@ -122,7 +122,7 @@ try {
   await desk.click('.views >> text=Spam'); await desk.waitForFunction(() => document.querySelectorAll('.panel details').length === 1); await desk.click('.panel summary'); await desk.waitForSelector('text=Voice bot: Loan advertisement'); await shot(desk, '12-spam');
   await desk.click('text="Not spam"'); await desk.waitForSelector('text=No spam calls'); await desk.waitForSelector('nav >> text=/2 to call back/');
   await desk.click('.views >> text=To call back'); await desk.waitForFunction(() => document.querySelectorAll('.panel details').length === 2); await desk.click('.panel summary >> nth=0'); await desk.waitForSelector('text=Marked as not spam by');
-  await desk.fill('.panel input[name=note] >> nth=0', 'Has a water problem in ward 2'); await shot(desk, '13-call-back'); await desk.click('text=Save call back >> nth=0');
+  await desk.fill('.panel input[name=note] >> nth=0', 'Has a water problem in ward 2'); await shot(desk, '13-call-back'); await desk.click('text=Mark as called back >> nth=0');
   await desk.waitForFunction(() => document.querySelectorAll('.panel details').length === 1); await desk.waitForSelector('nav >> text=/1 to call back/');
   step('spam can be cleared by the Secretary, and a call back is written down');
 

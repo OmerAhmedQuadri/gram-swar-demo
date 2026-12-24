@@ -126,9 +126,9 @@ function FollowUp({ call: c, onChange, onRegistered }) {
       {c.state === 'spam' && <button className="plain" disabled={busy} onClick={() => act('spam', { spam: false })}>Not spam</button>}
       {c.state === 'to_call_back' && (
         <form className="action" onSubmit={(e) => { e.preventDefault(); act('called-back', { note: new FormData(e.currentTarget).get('note') }); }}>
-          <label htmlFor={`note-${c.id}`}>No complaint to register? Write what they said</label>
+          <label htmlFor={`note-${c.id}`}>Already called them? Write what they said</label>
           <input id={`note-${c.id}`} name="note" required maxLength={300} />
-          <div className="row"><button className="plain" disabled={busy}>Save call back</button><button type="button" className="plain" disabled={busy} onClick={() => act('spam', { spam: true })}>Mark as spam</button></div>
+          <div className="row"><button className="plain" disabled={busy}>Mark as called back</button><button type="button" className="plain" disabled={busy} onClick={() => act('spam', { spam: true })}>Mark as spam</button></div>
         </form>
       )}
       {error && <p className="error" role="alert">{error}</p>}

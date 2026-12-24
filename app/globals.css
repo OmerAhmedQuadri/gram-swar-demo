@@ -87,7 +87,7 @@ section:first-of-type > .group { margin-top: 0; }
 .status::before { content: ''; flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; transform: translateY(-.1rem); }
 .status.assigned { background: var(--amber-bg); color: var(--amber); } .status.resolved { background: var(--teal-bg); color: var(--teal); }
 .status.closed { background: var(--green-bg); color: var(--green); } .status.reopened { background: var(--red-bg); color: var(--red); }
-.register .current .status { background: var(--sheet); }
+.register .current:not(.sample) .status { background: var(--sheet); }
 .sample .status { background: none; padding-left: 0; font-weight: 500; }
 .high { color: var(--red); font-weight: 600; } .where .high { display: block; font-size: .88rem; margin-top: .2rem; }
 
