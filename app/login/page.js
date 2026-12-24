@@ -16,7 +16,7 @@ export default function Login() {
   return (
     <main className="login">
       <form onSubmit={submit}>
-        <h1>{config.helpline}</h1>
+        <h1>{config.helpline}<span lang="te">{config.helplineTelugu}</span></h1>
         <label htmlFor="passcode">Demo passcode</label>
         <input id="passcode" name="passcode" type="password" autoComplete="current-password" required autoFocus />
         {error && <p className="error" role="alert">{error}</p>}

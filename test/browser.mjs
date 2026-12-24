@@ -52,7 +52,7 @@ try {
   assert.equal((await fetch(`${base}/api/bot`, { method: 'POST', body: '{}', headers: { 'x-bot-secret': 'wrong' } })).status, 401);
   const desk = await ctx.newPage(); watch(desk, 'desk');
   await desk.goto(base); await desk.fill('#passcode', 'nope'); await desk.click('text=Sign in'); await desk.waitForSelector('text=That passcode is not right');
-  await desk.fill('#passcode', 'let-me-in'); await desk.click('text=Sign in'); await desk.waitForSelector('.register li'); await shot(desk, '1-desk');
+  await desk.fill('#passcode', 'let-me-in'); await desk.click('text=Sign in'); await desk.waitForSelector('.register li'); await desk.waitForTimeout(400); await shot(desk, '1-desk');
   step('closed without a passcode, opens with it');
 
   const phone = await ctx.newPage(); watch(phone, 'phone'); await phone.goto(`${base}/call`); await shot(phone, '2-phone');
@@ -68,8 +68,8 @@ try {
     const r = await bot.uses('register_complaint'); await bot.says(`మీ ఫిర్యాదు నంబర్ ${r.number}.`);
     await bot.uses('end_call');
   };
-  await phone.click('.big.green'); await phone.waitForSelector('.voice.on'); await phone.waitForTimeout(2300); await shot(phone, '3-talking');
-  await phone.waitForSelector('text=Call ended', { timeout: 20000 }); await phone.waitForSelector('audio'); await shot(phone, '4-ended');
+  await phone.click('.big.green'); await phone.waitForSelector('.voice.on'); await phone.waitForTimeout(1500); await shot(phone, '3-talking');
+  await phone.waitForSelector('text=Call ended', { timeout: 20000 }); await phone.waitForSelector('audio'); await phone.waitForSelector('text=Recording saved'); await shot(phone, '4-ended');
   assert.deepEqual(await phone.$$eval('.lines li', (l) => l.map((x) => x.className)), ['bot', 'caller', 'bot', 'caller', 'bot', 'caller', 'bot']);
   assert.ok(await phone.$('text=/registered/'));
   const size = await phone.evaluate(async () => (await (await fetch(document.querySelector('audio').src)).blob()).size); assert.ok(size > 5000, `recording ${size}`);
@@ -139,6 +139,16 @@ try {
   await desk.fill('[name=description_en]', 'Tap is dry'); await desk.selectOption('[name=category]', 'water'); await desk.selectOption('[name=ward]', '4'); await desk.fill('[name=landmark]', 'near the tank'); await desk.click('.fields >> text="Register complaint"');
   await desk.waitForSelector('text=Is it one of these open complaints?'); await shot(desk, '16-same'); await desk.click('text=Add this caller to it'); await desk.waitForSelector('.panel h2:has-text("GS-")'); await desk.waitForSelector('.panel >> text=/^2 \\(/');
   step('a spam call becomes a complaint with corrected details, and a repeat joins it');
+
+  for (const [p, path] of [[phone, '**/api/callback'], [desk, '**/api/tickets']]) {
+    if (p === desk) await desk.click('.panel >> text=Close');
+    await p.evaluate(() => { window.old = true; });
+    await p.route(path, async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, json: { ...(await a.json()), version: 'newer' } }); }, { times: 1 });
+    await p.waitForFunction(() => !window.old, null, { timeout: 10000 });
+  }
+  await desk.waitForSelector('.register li'); await desk.click('.register li >> nth=0'); await desk.waitForSelector('.panel .rec >> text=Listen to the call'); await shot(desk, '17-ticket-rec');
+  await desk.click('.panel >> text=Close'); await desk.selectOption('.filters label:nth-child(2) select', 'none'); assert.ok(await desk.$('.bars >> text=Others (no ward)')); await desk.selectOption('.filters label:nth-child(2) select', ''); await desk.click('nav >> text=Calls');
+  step('open pages refresh after an update, and a complaint shows its recordings');
 
   const viaPhone = (tool, args) => fetch(`${base}/api/bot`, { method: 'POST', headers: { 'x-bot-secret': 'phone-secret', 'content-type': 'application/json' }, body: JSON.stringify({ phone_call_id: 'abc', tool, args }) }).then((r) => r.json());
   assert.equal((await viaPhone('review_complaint', { ...light, category: 'water', ward: 2 })).status, 'read_back'); assert.match((await viaPhone('register_complaint')).number, /00003$/);

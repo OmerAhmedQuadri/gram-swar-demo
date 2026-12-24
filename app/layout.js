@@ -1,4 +1,4 @@
-import '@fontsource-variable/anek-telugu';
+import '@fontsource-variable/anek-telugu/wdth.css';
 import './globals.css';
 import { config } from '@/gram.config.js';
 

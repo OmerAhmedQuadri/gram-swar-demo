@@ -1,6 +1,7 @@
 // Everything that may change for the demo is in this file.
 export const config = {
   helpline: 'Gram Swar',
+  helplineTelugu: 'గ్రామ స్వర్',
   panchayat: 'Demo Gram Panchayat',
   timeZone: 'Asia/Kolkata',
   ticketPrefix: 'GS',

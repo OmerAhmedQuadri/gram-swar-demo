@@ -3,6 +3,7 @@ import { GoogleGenAI } from '@google/genai';
 import { config } from '@/gram.config.js';
 import * as db from '@/lib/db.js';
 import { instructions, liveConfig, liveModel, liveVoice, tools, readDetails, runTool } from '@/lib/bot.js';
+import { version } from '@/lib/version.js';
 import { COOKIE, same, signedIn, setupProblem, ticketFor } from '@/lib/auth.js';
 
 export const dynamic = 'force-dynamic';
@@ -51,14 +52,14 @@ const cleanTranscript = (t) =>
 const MAX_RECORDING = 8_000_000; // about 8 minutes, well under nginx's 10 MB limit
 
 const routes = {
-  'GET tickets': async () => ({ tickets: await db.listTickets(), toCallBack: await db.countToCallBack() }),
+  'GET tickets': async () => ({ tickets: await db.listTickets(), toCallBack: await db.countToCallBack(), version: version() }),
   'GET tickets/:id': ([, n]) => db.getTicket(id(n)),
   'POST tickets/:id/assign': ([, n], b) => db.assignTicket(id(n), b.assignee),
   'POST tickets/:id/resolve': ([, n], b) => db.resolveTicket(id(n), b.photo, String(b.note ?? '').slice(0, 300)),
   'POST tickets/:id/callback': ([, n]) => db.requestCallback(id(n)),
   'POST reset': () => db.resetDemo(),
 
-  'GET callback': async () => ({ ticket: await db.ringing() }),
+  'GET callback': async () => ({ ticket: await db.ringing(), version: version() }),
   'POST callback/:id/decline': async ([, n]) => void (await db.takeCallback(id(n))),
 
   // Starts a web call. A phone line does not use this.

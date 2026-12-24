@@ -2,11 +2,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/voice.js';
 import { config } from '@/gram.config.js';
+import { Icon } from './icon.js';
 import { Player } from './player.js';
 
 const when = (d) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: config.timeZone }).format(new Date(d));
 const place = (t) => [t.landmark, t.ward && `Ward ${t.ward}`].filter(Boolean).join(', ') || 'Place not given';
-const Status = ({ s }) => <span className={`status ${s}`}>{config.statuses[s]}</span>;
+const Status = ({ s, short }) => <span className={`status ${s}`}>{short && s === 'resolved' ? 'Awaiting confirmation' : config.statuses[s]}</span>;
+const OPEN = ['registered', 'assigned', 'reopened'];
+
+// How far a complaint has come. One that is opened again goes back to the start.
+function Steps({ s }) {
+  const names = ['Registered', 'Assigned', 'Fixed', 'Confirmed'];
+  const at = { registered: 0, reopened: 0, assigned: 1, resolved: 2, closed: 3 }[s];
+  return <ol className="steps">{names.map((n, i) => <li key={n} className={i <= at ? 'done' : ''} aria-current={i === at ? 'step' : undefined}>{n}</li>)}</ol>;
+}
 
 function Bars({ title, rows }) {
   const top = Math.max(1, ...rows.map((r) => r.n));
@@ -43,7 +52,7 @@ function Recording({ call }) {
       setAudio({ url: URL.createObjectURL(blob), type: blob.type });
     } catch { setState('failed'); }
   }
-  return <><button className="plain" disabled={state === 'loading'} onClick={listen}>{state === 'loading' ? 'Loading' : 'Listen to the call'}</button>{state === 'failed' && <p className="error" role="alert">The recording did not load. Try again.</p>}</>;
+  return <><button className="plain listen" disabled={state === 'loading'} onClick={listen}><Icon name="play" />{state === 'loading' ? 'Loading' : 'Listen to the call'}</button>{state === 'failed' && <p className="error" role="alert">The recording did not load. Try again.</p>}</>;
 }
 
 const CALL_STATE = { to_call_back: 'No complaint saved. Needs a call back', spam: 'Spam', called_back: 'No complaint saved. Called back', on_call: 'On the call now' };
@@ -127,12 +136,17 @@ function FollowUp({ call: c, onChange, onRegistered }) {
   );
 }
 
+function Lines({ call: c }) {
+  if (!c.transcript.length) return <p className="hint">No words were saved for this call.</p>;
+  return <ol className="lines">{c.transcript.map((l, i) => <li key={i} className={l.who}><b>{l.who === 'bot' ? 'Bot' : 'Caller'}</b><p>{l.text}</p></li>)}</ol>;
+}
+
 function CallRecord({ call: c, title, onChange, onRegistered }) {
   return (
     <details><summary>{title}</summary>
       {c.state !== 'complaint' && <FollowUp call={c} onChange={onChange} onRegistered={onRegistered} />}
       <Recording call={c} />
-      {c.transcript.length ? <ol className="lines">{c.transcript.map((l, i) => <li key={i} className={l.who}><b>{l.who === 'bot' ? 'Bot' : 'Caller'}</b><p>{l.text}</p></li>)}</ol> : <p className="hint">No words were saved for this call.</p>}
+      <Lines call={c} />
     </details>
   );
 }
@@ -159,7 +173,7 @@ function Calls({ onClose, onChange, onRegistered }) {
       <div className="views" role="group" aria-label="Show">{Object.entries(VIEWS).map(([k, name]) => <button key={k} aria-pressed={view === k} onClick={() => { setCalls(null); setView(k); }}>{name}</button>)}</div>
       {error && <p className="error" role="alert">{error}</p>}
       {calls && !calls.length && <p className="hint">{{ all: 'No calls yet.', to_call_back: 'Nobody is waiting for a call back.', spam: 'No spam calls.' }[view]}</p>}
-      {calls?.map((c) => <CallRecord key={c.id} call={c} onRegistered={onRegistered} onChange={() => Promise.all([load(), onChange()])} title={<>{kindOf(c)}, {when(c.started_at)}<span className={`for ${c.state}`}>{c.number ?? CALL_STATE[c.state]}</span></>} />)}
+      {calls?.map((c) => <CallRecord key={c.id} call={c} onRegistered={onRegistered} onChange={() => Promise.all([load(), onChange()])} title={<>{kindOf(c)}, {when(c.started_at)}<span className={`for ${c.state}`}>{c.number ?? CALL_STATE[c.state]}{!c.recorded && c.state !== 'on_call' && <i>. No recording</i>}</span></>} />)}
     </aside>
   );
 }
@@ -180,18 +194,19 @@ function Ticket({ id, stamp, onClose, onChange }) {
     setBusy(false);
   }
   if (!t) return <aside className="panel" tabIndex={-1} ref={panel}>{error && <p className="error">{error}</p>}</aside>;
-  const open = ['registered', 'assigned', 'reopened'].includes(t.status) && !t.is_sample;
+  const open = OPEN.includes(t.status) && !t.is_sample;
 
   return (
     <aside className="panel" tabIndex={-1} ref={panel} aria-label={`Complaint ${t.number}`} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <header><h2>{t.number}</h2><button className="quiet" onClick={onClose}>Close</button></header>
       <Status s={t.status} />
+      <Steps s={t.status} />
       <p className="lead">{t.description_en}</p>
       {t.description && t.description !== t.description_en && <p className="telugu">{t.description}</p>}
       <dl className="facts">
         <div><dt>Place</dt><dd>{place(t)}</dd></div>
         <div><dt>Category</dt><dd>{config.categories[t.category]}</dd></div>
-        <div><dt>Priority</dt><dd>{config.priorities[t.priority]}</dd></div>
+        <div><dt>Priority</dt><dd className={t.priority}>{config.priorities[t.priority]}</dd></div>
         {t.since && <div><dt>Since</dt><dd>{t.since}</dd></div>}
         <div><dt>Affected citizens</dt><dd>{t.affected}{t.people.length > 0 && ` (${t.people.map((p) => p.name || 'Name not given').join(', ')})`}</dd></div>
         <div><dt>Assigned to</dt><dd>{t.assignee ?? 'Nobody yet'}</dd></div>
@@ -223,14 +238,22 @@ function Ticket({ id, stamp, onClose, onChange }) {
       {error && <p className="error" role="alert">{error}</p>}
       {t.photo && <figure className="proof"><img src={t.photo} alt="Finished work" /><figcaption>Photo of the finished work</figcaption></figure>}
 
+      {t.calls.length > 0 && <h3>Call recordings</h3>}
+      {t.calls.map((c) => (
+        <div className="rec" key={c.id}>
+          <p><b>{kindOf(c)}</b><time>{when(c.started_at)}</time></p>
+          <Recording call={c} />
+          <details><summary>Read the conversation</summary><Lines call={c} /></details>
+        </div>
+      ))}
+
       <h3>History</h3>
-      <ol className="history">{t.history.map((h, i) => <li key={i}><time>{when(h.created_at)}</time><b>{config.statuses[h.status]}</b><p>{h.note}</p><span>{h.actor}</span></li>)}</ol>
-      {t.calls.map((c) => <CallRecord key={c.id} call={c} title={`${kindOf(c)}, ${when(c.started_at)}`} />)}
+      <ol className="history">{t.history.map((h, i) => <li key={i} className={h.status}><time>{when(h.created_at)}</time><b>{config.statuses[h.status]}</b><p>{h.note}</p><span>{h.actor}</span></li>)}</ol>
     </aside>
   );
 }
 
-export default function Dashboard() {
+export default function Dashboard({ version }) {
   const [tickets, setTickets] = useState(null);
   const [error, setError] = useState('');
   const [toCallBack, setToCallBack] = useState(0);
@@ -239,10 +262,13 @@ export default function Dashboard() {
   const [alert, setAlert] = useState(null);
   const [confirming, setConfirming] = useState(false);
   const known = useRef(null);
+  const busy = useRef(false);
+  busy.current = Boolean(open);
 
   const load = useCallback(async () => {
     try {
-      const { tickets: list, toCallBack: n } = await api('tickets');
+      const { tickets: list, toCallBack: n, version: running } = await api('tickets');
+      if (running !== version && !busy.current) return window.location.reload(); // the app was updated
       setTickets(list); setToCallBack(n); setError('');
       const real = list.filter((t) => !t.is_sample);
       if (known.current) {
@@ -263,25 +289,26 @@ export default function Dashboard() {
   }
 
   const all = tickets ?? [];
-  const pending = all.filter((t) => t.status !== 'closed' && t.status !== 'resolved').length;
-  const waiting = all.filter((t) => t.status === 'resolved').length;
-  const closed = all.filter((t) => t.status === 'closed').length;
-  const shown = useMemo(() => all.filter((t) => (!filter.status || t.status === filter.status) && (!filter.ward || String(t.ward) === filter.ward) && (!filter.category || t.category === filter.category)), [tickets, filter]);
+  const inStatus = (t, s) => !s || t.status === s || (s === 'pending' && OPEN.includes(t.status));
+  const counts = { '': 'Total', pending: 'Pending', resolved: 'Awaiting confirmation', closed: 'Closed' };
+  const shown = useMemo(() => all.filter((t) => inStatus(t, filter.status) && (!filter.ward || String(t.ward ?? 'none') === filter.ward) && (!filter.category || t.category === filter.category)), [tickets, filter]);
   const byCategory = Object.entries(config.categories).map(([k, name]) => ({ name, n: all.filter((t) => t.category === k).length })).sort((a, b) => b.n - a.n);
   const byWard = Array.from({ length: config.wards }, (_, i) => ({ name: `Ward ${i + 1}`, n: all.filter((t) => t.ward === i + 1).length }));
+  const noWard = { name: 'Others (no ward)', n: all.filter((t) => !t.ward).length };
   const current = all.find((t) => t.id === open);
+  const real = shown.filter((t) => !t.is_sample), samples = shown.filter((t) => t.is_sample);
   const pick = (k) => (e) => setFilter({ ...filter, [k]: e.target.value });
 
   return (
     <div className="desk">
       <header className="top">
-        <h1>{config.helpline}<span>{config.panchayat}</span></h1>
+        <h1>{config.helpline} <b lang="te">{config.helplineTelugu}</b><span>{config.panchayat}</span></h1>
         <nav>
-          <button onClick={() => setOpen(open === 'calls' ? null : 'calls')} aria-pressed={open === 'calls'}>Calls{toCallBack > 0 && ` (${toCallBack} to call back)`}</button>
-          <a href="/call" target="_blank">Open the villager's phone</a>
+          <button onClick={() => setOpen(open === 'calls' ? null : 'calls')} aria-pressed={open === 'calls'}>Calls{toCallBack > 0 && <em>{toCallBack} to call back</em>}</button>
           {confirming
             ? <span className="ask">Clear all demo complaints and recordings? <button onClick={async () => { await api('reset', {}).catch((e) => setError(e.message)); known.current = null; setOpen(null); setAlert(null); setConfirming(false); load(); }}>Clear</button><button onClick={() => setConfirming(false)}>Keep</button></span>
             : <button onClick={() => setConfirming(true)}>Start a new demo</button>}
+          <a className="go" href="/call" target="_blank"><Icon name="call" />Open the villager's phone</a>
         </nav>
       </header>
 
@@ -290,30 +317,35 @@ export default function Dashboard() {
 
       <div className={`body ${open ? 'with-panel' : ''}`}>
         <main>
-          <dl className="counts">
-            <div><dt>Total</dt><dd>{all.length}</dd></div><div><dt>Pending</dt><dd>{pending}</dd></div>
-            <div><dt>Awaiting confirmation</dt><dd>{waiting}</dd></div><div><dt>Closed</dt><dd>{closed}</dd></div>
-          </dl>
+          <div className="counts" role="group" aria-label="Show complaints by progress">
+            {Object.entries(counts).map(([k, name]) => <button key={k} aria-pressed={filter.status === k} onClick={() => setFilter({ ...filter, status: k })}><b>{tickets ? all.filter((t) => inStatus(t, k)).length : '–'}</b>{name}</button>)}
+          </div>
           <div className="filters">
-            <label>Status<select value={filter.status} onChange={pick('status')}><option value="">All</option>{Object.entries(config.statuses).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-            <label>Ward<select value={filter.ward} onChange={pick('ward')}><option value="">All</option>{byWard.map((w, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select></label>
+            <label>Status<select value={filter.status} onChange={pick('status')}><option value="">All</option><option value="pending">All pending</option>{Object.entries(config.statuses).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+            <label>Ward<select value={filter.ward} onChange={pick('ward')}><option value="">All</option>{byWard.map((w, i) => <option key={i} value={i + 1}>{i + 1}</option>)}<option value="none">Others (no ward)</option></select></label>
             <label>Category<select value={filter.category} onChange={pick('category')}><option value="">All</option>{Object.entries(config.categories).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           </div>
-          <ul className="register">
-            {shown.map((t) => (
-              <li key={t.id} className={`${t.is_sample ? 'sample' : ''} ${open === t.id ? 'current' : ''}`}>
-                <button onClick={() => setOpen(t.id)} aria-current={open === t.id}>
-                  <span className="no">{t.number}<time>{when(t.created_at)}</time></span>
-                  <span className="what"><b>{t.description_en}</b><span>{place(t)}. {config.categories[t.category]}.{t.affected > 1 && <strong> {t.affected} citizens affected.</strong>}</span></span>
-                  <Status s={t.status} />
-                </button>
-              </li>
-            ))}
-          </ul>
+          {[['', real], ['Made-up samples, so the charts are not empty', samples]].map(([title, list]) => list.length > 0 && (
+            <section key={title}>
+              {title && <h2 className="group">{title}</h2>}
+              <ul className="register">
+                {list.map((t) => (
+                  <li key={t.id} className={`${t.is_sample ? 'sample' : ''} ${open === t.id ? 'current' : ''}`}>
+                    <button onClick={() => setOpen(t.id)} aria-current={open === t.id}>
+                      <Icon name={t.category} />
+                      <span className="what"><b>{t.description_en}</b><span>{place(t)}. {config.categories[t.category]}.{t.affected > 1 && <strong> {t.affected} citizens affected.</strong>}</span></span>
+                      <span className="no">{t.number}<time>{when(t.created_at)}</time></span>
+                      <span className="where"><Status s={t.status} short />{t.priority === 'high' && t.status !== 'closed' && <em className="high">High priority</em>}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
           {tickets && !shown.length && <p className="hint">No complaints match. Change the filters to see more.</p>}
         </main>
         {open === 'calls' ? <Calls onClose={() => setOpen(null)} onChange={load} onRegistered={registered} /> : open ? <Ticket id={open} stamp={`${current?.updated_at} ${current?.callback_at} ${current?.call_updates}`} onClose={() => setOpen(null)} onChange={load} />
-          : <aside className="charts"><Bars title="Complaints by category" rows={byCategory} /><Bars title="Complaints by ward" rows={byWard} /><p className="hint">Includes made-up sample complaints.</p></aside>}
+          : <aside className="charts"><Bars title="Complaints by category" rows={byCategory} /><Bars title="Complaints by ward" rows={[...byWard, noWard]} /><p className="hint">Includes made-up sample complaints.</p></aside>}
       </div>
     </div>
   );
