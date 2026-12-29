@@ -51,10 +51,15 @@ export const config = {
     // The phone greeting is typed into Sarvam. This copy is for reference.
     phoneGreeting: 'నమస్కారం! గ్రామ స్వర్ ఫిర్యాదుల కేంద్రానికి స్వాగతం. నేను AI సహాయకురాలిని. మీరు తెలుగు, హిందీ లేదా ఇంగ్లీష్‌లో మాట్లాడవచ్చు. మీ సమస్య ఏమిటో చెప్పండి.',
     readBack: 'నేను చెప్పింది సరిగ్గా ఉందా?',
+    phoneReadBack: 'వివరాలన్నీ కరెక్టేనా అండి?',
     registered: 'మీ ఫిర్యాదు విజయవంతంగా నమోదు చేయబడింది. మీ ఫిర్యాదు నంబర్ {number}.',
     joined: 'ఈ సమస్యపై ఇప్పటికే ఫిర్యాదు నమోదైంది. మిమ్మల్ని కూడా అదే ఫిర్యాదుకు జోడించాను.',
-    // Said when the helpline rings the villager's own phone. {problem} is the complaint in Telugu.
-    phoneCallback: 'నమస్కారం! గ్రామ స్వర్ నుండి AI సహాయకురాలిని మాట్లాడుతున్నాను. మీరు ఇచ్చిన ఫిర్యాదు: {problem}. ఈ సమస్య ఇప్పుడు పరిష్కారమైందా?',
+    // Said when the helpline rings the villager's own phone, in the language of the complaint.
+    phoneCallback: {
+      te: 'నమస్కారం అండి! నేను గ్రామ స్వర్ నుండి AI అసిస్టెంట్‌ని మాట్లాడుతున్నాను. మీరు ఇచ్చిన ఫిర్యాదు: {problem}. ఆ సమస్య ఇప్పుడు బాగైందా అండి?',
+      hi: 'नमस्ते जी! मैं ग्राम स्वर से AI असिस्टेंट बोल रही हूँ। आपकी शिकायत थी: {problem}। क्या वह काम अब ठीक हो गया है?',
+      en: 'Hello! This is the AI assistant from Gram Swar. You told us about this problem: {problem}. Is it fixed now?',
+    },
     callback: 'నమస్కారం! గ్రామ స్వర్ నుండి AI సహాయకురాలిని మాట్లాడుతున్నాను. మీరు నమోదు చేసిన సమస్య పరిష్కరించబడిందా?',
   },
 };
