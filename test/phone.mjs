@@ -42,6 +42,9 @@ try {
   assert.equal((await tool('review_complaint', { ...light, ward: 'not known' })).details.ward, null);
   await tool('review_complaint', light);
   const made = await tool('register_complaint', { different_problem: 'false' });
+  assert.match(read.reply, /^status: read_back; .*landmark: near the school/); assert.ok(made.reply.includes(`number_to_say: ${made.number_to_say}`));
+  assert.match((await send('bot', { tool: 'review_complaint', ...light }, key)).reply, /test without a real call/);
+  const second = await tool('review_complaint', { ...light, caller_name: 'Lakshmi' }, 'other'); assert.ok(second.status === 'possible_duplicate' && second.reply.includes(`(1) number: ${made.number}`), second.reply); await tool('end_call', { reason: 'spam' }, 'other');
   assert.match(made.number, /-00001$/); assert.match(made.number_to_say, /^జి ఎస్, రెండు సున్నా .*సున్నా సున్నా సున్నా సున్నా ఒకటి$/);
   step(`complaint by phone: ${made.number}`);
 
@@ -61,7 +64,7 @@ try {
   await send('bot/call-ended', { ...ended, interaction_id: '20261229/cut', interaction_transcript: null }, key);
   assert.equal((await send('calls/to_call_back', null, desk)).calls.length, 1); step('a call that was cut is kept, to call back');
   await tool('end_call', { reason: 'spam', note: 'Loan advertisement' }, '20261229/ad');
-  assert.equal((await send('calls/spam', null, desk)).calls.length, 1); step('spam by phone');
+  assert.equal((await send('calls/spam', null, desk)).calls.length, 2); step('spam by phone');
 
   const photo = 'data:image/png;base64,AAAA';
   await send(`tickets/${n}/assign`, { assignee: 'Electrician' }, desk);

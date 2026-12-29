@@ -3,7 +3,7 @@ import { GoogleGenAI } from '@google/genai';
 import { config } from '@/gram.config.js';
 import * as db from '@/lib/db.js';
 import { instructions, liveConfig, liveModel, liveVoice, tools, readDetails, runTool } from '@/lib/bot.js';
-import { callVillager, canCallOut, cleanLines, endKey, phoneRecording } from '@/lib/phone.js';
+import { callVillager, canCallOut, cleanLines, endKey, phoneRecording, withReply } from '@/lib/phone.js';
 import { version } from '@/lib/version.js';
 import { COOKIE, same, signedIn, setupProblem, ticketFor } from '@/lib/auth.js';
 
@@ -124,8 +124,8 @@ const routes = {
       const externalId = String(b.phone_call_id).slice(0, 200);
       call = (await db.getCall({ externalId })) ?? (await db.createCall({ kind: 'complaint', channel: 'phone', externalId, callerNumber: String(b.caller_number ?? '').slice(0, 20) }));
     }
-    if (!call) throw new UserError('That call does not exist.');
-    return runTool(call, String(b.tool), b.args ?? b);
+    if (!call) return withReply({ status: 'error', message: 'This is a test without a real call, so nothing was saved.' });
+    return withReply(await runTool(call, String(b.tool), b.args ?? b));
   },
   // The provider reports every finished call here, so calls without a complaint are kept too.
   'POST bot/call-ended': async (_, b) => {
