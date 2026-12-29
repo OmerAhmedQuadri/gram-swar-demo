@@ -13,6 +13,7 @@
     "check": "node --env-file=.env.local test/check-voice.mjs",
     "check:db": "node --env-file=.env.local test/check-db.mjs",
     "test": "node --test test/flow.test.js",
+    "test:phone": "next build && node test/phone.mjs",
     "test:browser": "next build && node test/browser.mjs"
   },
   "dependencies": {

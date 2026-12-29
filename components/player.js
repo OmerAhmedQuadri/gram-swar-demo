@@ -15,7 +15,7 @@ export function Player({ url, type, play = false }) {
   return (
     <div className="recording">
       <audio controls src={url} onLoadedMetadata={findLength} />
-      <a href={url} download={`gram-swar-call.${type.includes('mp4') ? 'm4a' : 'webm'}`}>Download recording</a>
+      <a href={url} download={`gram-swar-call.${type.includes('wav') ? 'wav' : type.includes('mp4') ? 'm4a' : 'webm'}`}>Download recording</a>
     </div>
   );
 }

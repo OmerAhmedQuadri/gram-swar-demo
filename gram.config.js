@@ -19,6 +19,9 @@ export const config = {
   },
   priorities: { high: 'High', medium: 'Medium', low: 'Low' },
 
+  // The helpline number shown on the dashboard. Leave it empty to show the web call link instead.
+  phoneNumber: '079 6586 5315',
+
   // Web calls have no phone number, so the dashboard shows this one. No real Indian number starts with 0.
   demoCaller: '+91 00000 00001',
 
@@ -45,9 +48,13 @@ export const config = {
   // Sentences the bot must say as written. A Telugu speaker should check these.
   lines: {
     greeting: 'నమస్కారం! గ్రామ స్వర్ ఫిర్యాదుల కేంద్రానికి స్వాగతం. నేను AI సహాయకురాలిని. మీ సమస్య ఏమిటో చెప్పండి.',
+    // The phone greeting is typed into Sarvam. This copy is for reference.
+    phoneGreeting: 'నమస్కారం! గ్రామ స్వర్ ఫిర్యాదుల కేంద్రానికి స్వాగతం. నేను AI సహాయకురాలిని. మీరు తెలుగు, హిందీ లేదా ఇంగ్లీష్‌లో మాట్లాడవచ్చు. మీ సమస్య ఏమిటో చెప్పండి.',
     readBack: 'నేను చెప్పింది సరిగ్గా ఉందా?',
     registered: 'మీ ఫిర్యాదు విజయవంతంగా నమోదు చేయబడింది. మీ ఫిర్యాదు నంబర్ {number}.',
     joined: 'ఈ సమస్యపై ఇప్పటికే ఫిర్యాదు నమోదైంది. మిమ్మల్ని కూడా అదే ఫిర్యాదుకు జోడించాను.',
+    // Said when the helpline rings the villager's own phone. {problem} is the complaint in Telugu.
+    phoneCallback: 'నమస్కారం! గ్రామ స్వర్ నుండి AI సహాయకురాలిని మాట్లాడుతున్నాను. మీరు ఇచ్చిన ఫిర్యాదు: {problem}. ఈ సమస్య ఇప్పుడు పరిష్కారమైందా?',
     callback: 'నమస్కారం! గ్రామ స్వర్ నుండి AI సహాయకురాలిని మాట్లాడుతున్నాను. మీరు నమోదు చేసిన సమస్య పరిష్కరించబడిందా?',
   },
 };

@@ -3,6 +3,7 @@ import { GoogleGenAI } from '@google/genai';
 import { config } from '@/gram.config.js';
 import * as db from '@/lib/db.js';
 import { instructions, liveConfig, liveModel, liveVoice, tools, readDetails, runTool } from '@/lib/bot.js';
+import { callVillager, canCallOut, cleanLines, endKey, phoneRecording } from '@/lib/phone.js';
 import { version } from '@/lib/version.js';
 import { COOKIE, same, signedIn, setupProblem, ticketFor } from '@/lib/auth.js';
 
@@ -55,8 +56,14 @@ const routes = {
   'GET tickets': async () => ({ tickets: await db.listTickets(), toCallBack: await db.countToCallBack(), version: version() }),
   'GET tickets/:id': ([, n]) => db.getTicket(id(n)),
   'POST tickets/:id/assign': ([, n], b) => db.assignTicket(id(n), b.assignee),
-  'POST tickets/:id/resolve': ([, n], b) => db.resolveTicket(id(n), b.photo, String(b.note ?? '').slice(0, 300)),
-  'POST tickets/:id/callback': ([, n]) => db.requestCallback(id(n)),
+  'POST tickets/:id/resolve': async ([, n], b) => {
+    await db.resolveTicket(id(n), b.photo, String(b.note ?? '').slice(0, 300));
+    await callVillager(id(n)).catch(() => {}); // the work is saved, and the dashboard offers to call again
+  },
+  'POST tickets/:id/callback': async ([, n]) => {
+    await db.requestCallback(id(n));
+    await callVillager(id(n));
+  },
   'POST reset': () => db.resetDemo(),
 
   'GET callback': async () => ({ ticket: await db.ringing(), version: version() }),
@@ -87,7 +94,8 @@ const routes = {
     await db.saveRecording(uuid(c), type, audio);
   },
   'GET calls/:id/recording': async ([, c]) => {
-    const { type, audio } = await db.getRecording(uuid(c));
+    const call = await db.getCall({ id: uuid(c) });
+    const { type, audio } = call?.app_id ? await phoneRecording(call) : await db.getRecording(uuid(c));
     return new Response(audio, { headers: { 'content-type': type, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' } });
   },
   // The Secretary turns a call into a complaint, after checking or correcting the details.
@@ -117,9 +125,21 @@ const routes = {
       call = (await db.getCall({ externalId })) ?? (await db.createCall({ kind: 'complaint', channel: 'phone', externalId, callerNumber: String(b.caller_number ?? '').slice(0, 20) }));
     }
     if (!call) throw new UserError('That call does not exist.');
-    return runTool(call, String(b.tool), b.args);
+    return runTool(call, String(b.tool), b.args ?? b);
   },
-  'GET bot/setup': async () => ({ instructions: instructions({ kind: 'complaint' }), tools: tools('complaint') }),
+  // The provider reports every finished call here, so calls without a complaint are kept too.
+  'POST bot/call-ended': async (_, b) => {
+    const externalId = String(b.interaction_id ?? '').slice(0, 200);
+    let call = b.webhook_config?.metadata?.call ? await db.getCall({ id: uuid(b.webhook_config.metadata.call) }) : externalId ? await db.getCall({ externalId }) : null;
+    if (!call && !externalId) throw new UserError('That call does not exist.');
+    call ??= await db.createCall({ kind: 'complaint', channel: 'phone', externalId, callerNumber: String(b.user_phone_number ?? '').slice(0, 20) });
+    await db.endPhoneCall(call.id, { transcript: cleanLines(b.interaction_transcript), externalId, appId: externalId ? String(b.app_id ?? '').slice(0, 200) : '' });
+  },
+  'GET bot/setup': async (_, __, request) => {
+    const kind = new URL(request.url).searchParams.get('kind') === 'callback' ? 'callback' : 'complaint';
+    const ticket = { caller_name: 'the villager', description_en: '{problem}', landmark: '{place}' };
+    return { instructions: instructions({ kind, ticket, phone: true }), tools: tools(kind), canCallOut: canCallOut() };
+  },
 };
 
 function match(method, path) {
@@ -143,7 +163,9 @@ async function handle(request, { params }) {
     }
     const found = match(request.method, path);
     if (!found) return Response.json({ error: 'Not found.' }, { status: 404 });
-    const provider = found.key.includes(' bot') && same(request.headers.get('x-bot-secret'), process.env.BOT_SECRET);
+    const callback = body?.webhook_config?.metadata;
+    const provider = found.key.includes(' bot') && (same(request.headers.get('x-bot-secret'), process.env.BOT_SECRET)
+      || (found.key === 'POST bot/call-ended' && Boolean(process.env.BOT_SECRET && callback?.call) && same(String(callback.key ?? ''), endKey(callback.call))));
     if (!provider && !(await signedIn())) return Response.json({ error: 'Sign in first.' }, { status: 401 });
     const result = await found.run(path, body ?? {}, request);
     return result instanceof Response ? result : Response.json(result ?? { ok: true });

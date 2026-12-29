@@ -231,8 +231,8 @@ function Ticket({ id, stamp, onClose, onChange }) {
       )}
       {t.status === 'resolved' && !t.is_sample && (
         <div className="action">
-          <p>{t.callback_at ? 'The bot is calling the villager to check.' : 'The villager has not confirmed yet.'}</p>
-          {!t.callback_at && <button className="primary" disabled={busy} onClick={() => act('callback', {})}>Call the villager</button>}
+          <p>{t.calling ? 'The bot is calling the villager to check.' : 'The villager has not confirmed yet.'}</p>
+          {!t.calling && <button className="primary" disabled={busy} onClick={() => act('callback', {})}>Call the villager</button>}
         </div>
       )}
       {error && <p className="error" role="alert">{error}</p>}
@@ -308,7 +308,7 @@ export default function Dashboard({ version }) {
           {confirming
             ? <span className="ask">Clear all demo complaints and recordings? <button onClick={async () => { await api('reset', {}).catch((e) => setError(e.message)); known.current = null; setOpen(null); setAlert(null); setConfirming(false); load(); }}>Clear</button><button onClick={() => setConfirming(false)}>Keep</button></span>
             : <button onClick={() => setConfirming(true)}>Start a new demo</button>}
-          <a className="go" href="/call" target="_blank"><Icon name="call" />Open the villager's phone</a>
+          {config.phoneNumber ? <a className="go" href={`tel:${config.phoneNumber.replace(/\s/g, '')}`}><Icon name="call" />Helpline {config.phoneNumber}</a> : <a className="go" href="/call" target="_blank"><Icon name="call" />Open the villager's phone</a>}
         </nav>
       </header>
 
@@ -344,7 +344,7 @@ export default function Dashboard({ version }) {
           ))}
           {tickets && !shown.length && <p className="hint">No complaints match. Change the filters to see more.</p>}
         </main>
-        {open === 'calls' ? <Calls onClose={() => setOpen(null)} onChange={load} onRegistered={registered} /> : open ? <Ticket id={open} stamp={`${current?.updated_at} ${current?.callback_at} ${current?.call_updates}`} onClose={() => setOpen(null)} onChange={load} />
+        {open === 'calls' ? <Calls onClose={() => setOpen(null)} onChange={load} onRegistered={registered} /> : open ? <Ticket id={open} stamp={`${current?.updated_at} ${current?.calling} ${current?.call_updates}`} onClose={() => setOpen(null)} onChange={load} />
           : <aside className="charts"><Bars title="Complaints by category" rows={byCategory} /><Bars title="Complaints by ward" rows={[...byWard, noWard]} /><p className="hint">Includes made-up sample complaints.</p></aside>}
       </div>
     </div>

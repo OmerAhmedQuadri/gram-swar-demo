@@ -47,16 +47,17 @@ The server keeps no data. Complaints, photos and call recordings all go to Supab
 
 To update later: `git pull && pnpm install && pnpm build && pm2 restart gram-swar`
 
-## Connect a phone number later
+## The phone line (Sarvam)
 
-The web call is one way in. A phone provider can use the same bot:
+Villagers call a normal number. Sarvam answers it and uses this app to save the complaint.
 
-- `GET /api/bot/setup` gives the instructions and tools.
-- `POST /api/bot` runs a tool: `{ "phone_call_id": "...", "caller_number": "...", "tool": "review_complaint", "args": { } }`
-- Send `BOT_SECRET` in the `x-bot-secret` header.
+- `GET /api/bot/setup` gives the instructions to paste into the agent. Add `?kind=callback` for the agent that calls back.
+- `POST /api/bot` runs a tool: `{ "tool": "review_complaint", "phone_call_id": "...", "caller_number": "...", "category": "...", ... }`
+- `POST /api/bot/call-ended` receives every finished call, with its words.
+- Send `BOT_SECRET` in the `x-bot-secret` header for all three.
 
-This part covers taking complaints. The call back to a real phone still has to be built for the chosen provider.
+"Mark as fixed" rings the villager's own phone once every Sarvam value in `.env.example` is filled in. Provider code is in `lib/phone.js`. The number shown on the dashboard is `phoneNumber` in `gram.config.js`.
 
 ## Tests
 
-`pnpm check` talks to the real bot, and `pnpm check spam` checks that it recognises an advertisement. `pnpm test` checks the ticket rules. `pnpm test:browser` runs the full demo in Chrome with a stand-in for Google's voice service (Linux or WSL only).
+`pnpm check` talks to the real bot, and `pnpm check spam` checks that it recognises an advertisement. `pnpm test` checks the ticket rules. `pnpm test:phone` plays the part of the phone provider. `pnpm test:browser` runs the full demo in Chrome with a stand-in for Google's voice service (Linux or WSL only).
