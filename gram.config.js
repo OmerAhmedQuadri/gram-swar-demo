@@ -5,7 +5,7 @@ export const config = {
   panchayat: 'Demo Gram Panchayat',
   timeZone: 'Asia/Kolkata',
   ticketPrefix: 'GS',
-  wards: 10,
+  wards: 20,
 
   // From section 5 of the BRD.
   categories: {
@@ -53,6 +53,7 @@ export const config = {
     readBack: 'నేను చెప్పింది సరిగ్గా ఉందా?',
     phoneReadBack: 'వివరాలన్నీ కరెక్టేనా అండి?',
     registered: 'మీ ఫిర్యాదు విజయవంతంగా నమోదు చేయబడింది. మీ ఫిర్యాదు నంబర్ {number}.',
+    phoneRegistered: 'మీ ఫిర్యాదు నమోదైంది అండి. మీ ఫిర్యాదు నంబర్ {number}.',
     joined: 'ఈ సమస్యపై ఇప్పటికే ఫిర్యాదు నమోదైంది. మిమ్మల్ని కూడా అదే ఫిర్యాదుకు జోడించాను.',
     // Said when the helpline rings the villager's own phone, in the language of the complaint.
     phoneCallback: {

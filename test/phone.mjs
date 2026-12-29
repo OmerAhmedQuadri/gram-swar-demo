@@ -31,7 +31,7 @@ try {
   const login = await fetch(`${base}login`, { method: 'POST', body: '{"passcode":"let-me-in"}' });
   const desk = { cookie: login.headers.get('set-cookie').split(';')[0] };
   const key = { 'x-bot-secret': SECRET };
-  const id = '20261229/ab-10:57:00', from = '+919000000001';
+  const id = '20261229/ab-10:57:00', from = '09000000001';
   const tool = (name, more = {}, call = id) => send('bot', { tool: name, phone_call_id: call, caller_number: from, ...more }, key);
   const light = { category: 'streetlight', priority: 'medium', description: 'స్కూల్ దగ్గర లైట్ వెలగడం లేదు', description_en: 'Streetlight near the school is off', landmark: 'near the school', ward: 'ward 5', since: '3 days', caller_name: 'Ramaiah' };
 
@@ -71,7 +71,7 @@ try {
   assert.equal((await send(`tickets/${n}/resolve`, { photo }, desk)).code, 200);
   assert.equal(dialled.length, 1);
   const { app_config: a, user_config: u, webhook_config: w } = dialled[0];
-  assert.equal(u.user_phone_number, from); assert.equal(a.app_version, 3); assert.equal(w.url, 'https://example.org/api/bot/call-ended');
+  assert.equal(u.user_phone_number, '+919000000001'); assert.equal(a.app_version, 3); assert.equal(w.url, 'https://example.org/api/bot/call-ended');
   assert.ok(a.app_overrides.initial_bot_message.includes(light.description) && !a.app_overrides.initial_bot_message.includes('{'));
   assert.equal((await send(`tickets/${n}`, null, desk)).calling, true);
   assert.equal((await send('callback', null, desk)).ticket, null, 'the web phone does not ring as well');
